@@ -220,12 +220,12 @@ class PermissionsTests(TestCase):
             self.assertTrue(permissions.user_can_view_course(self.user, self.course_id))
         self.assertFalse(mock_client.mock_calls)
 
-    @ddt.data({'administrator': False}, {}, None)
+    @ddt.data({'administrator': False}, {}, '{"administrator": true}', None)
     @mock.patch('analytics_dashboard.courses.permissions.OAuthAPIClient')
     def test_not_lms_global_staff_with_switch_on(self, extra_data, mock_client):
         """
         Verify users the LMS did not report as global staff still get their course list from the LMS when the switch
-        is on: the claim is false or missing, or the user has no social auth record.
+        is on: the claim is false or missing, extra_data is an old string value, or the user has no social auth record.
         """
         if extra_data is not None:
             G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data=extra_data)
@@ -238,18 +238,19 @@ class PermissionsTests(TestCase):
     @ddt.data(True, False)
     def test_login_stores_lms_administrator_claim(self, administrator):
         """
-        Verify a login stores the LMS administrator claim from the access token in the social auth extra_data, where
-        the permission check reads it.
+        Verify each login stores the LMS administrator claim from the access token, replacing the value from the
+        previous login, so a user who loses LMS global staff is no longer treated as one after their next login.
         """
+        social = G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
         backend = EdXOAuth2(load_strategy())
         access_token = jwt.encode(
             {'preferred_username': self.user.username, 'administrator': administrator}, 'secret', algorithm='HS256',
         )
 
         response = backend.user_data(access_token)
-        extra_data = backend.extra_data(self.user, self.user.username, response, details={})
+        social.set_extra_data(backend.extra_data(self.user, social.uid, response, details={}))
 
-        self.assertIs(extra_data['administrator'], administrator)
+        self.assertIs(permissions._is_lms_global_staff(self.user), administrator)  # pylint: disable=protected-access
 
     def _get_access_token_client_calls(self):
         return [

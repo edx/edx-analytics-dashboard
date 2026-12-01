@@ -327,7 +327,7 @@ class CourseIndexCSVTests(ViewTestMixin, TestCase):
     def test_response_lms_global_staff(self):
         """ With the switch on, LMS global staff who are not Insights staff get the CSV of every course. """
         G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
-        self.grant_permission(self.user)
+        self.revoke_permissions(self.user)  # no cached course list, as for global staff
         summaries = get_mock_course_summaries([CourseSamples.DEMO_COURSE_ID])
         with mock.patch(
             'analytics_dashboard.courses.presenters.course_summaries.CourseSummariesPresenter.get_course_summaries',

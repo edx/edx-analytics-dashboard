@@ -101,7 +101,7 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
     def test_get_lms_global_staff(self):
         """ With the switch on, LMS global staff who are not Insights staff see every course instead of a 403. """
         G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
-        self.grant_permission(self.user)
+        self.revoke_permissions(self.user)  # no cached course list, as for global staff
         with mock.patch(SUMMARIES_METHOD, return_value=self.get_mock_data([])) as summaries_presenter:
             response = self.client.get(self.path())
 

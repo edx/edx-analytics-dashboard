@@ -122,15 +122,9 @@ def _get_lms_user_id_from_social_auth(user):
 def _is_lms_global_staff(user):
     """ Return True if the LMS reported the user as global staff at their last login. """
     social = user.social_auth.filter(provider=EdXOAuth2.name).order_by('-id').first()
-    return bool(social and (social.extra_data or {}).get('administrator') is True)
-
-
-def has_all_course_access(user):
-    """ Return True if the user can see every course without asking the LMS for their course list. """
-    if user.is_superuser or user.is_staff:
-        return True
-    # For LMS global staff the LMS returns every course, so asking it for their course list is not needed.
-    return lms_global_staff_all_courses_enabled() and _is_lms_global_staff(user)
+    extra_data = social.extra_data if social else None
+    # Old rows can hold extra_data as a string until the user's next login.
+    return isinstance(extra_data, dict) and extra_data.get('administrator') is True
 
 
 def get_user_course_permissions(user):
@@ -141,7 +135,7 @@ def get_user_course_permissions(user):
         user (User) --  User for which course permissions should be returned
     """
     # ensure we don't request course permissions for users which would return all courses
-    if has_all_course_access(user):
+    if user.is_superuser or user.is_staff:
         return None
 
     key_courses, key_last_updated = _get_course_permission_cache_keys(user)
@@ -184,11 +178,15 @@ def user_can_view_course(user, course_id):
 
 def _refresh_user_course_permissions(user):
     """
-    Refresh user course permissions from the auth server.
+    Refresh user course permissions from the auth server, or return None (all courses) for LMS global staff.
 
     Arguments
         user (User) --  User whose permissions should be refreshed
     """
+    # For LMS global staff the LMS returns every course, so asking it for their course list is not needed.
+    if lms_global_staff_all_courses_enabled() and _is_lms_global_staff(user):
+        return None
+
     response_data = None
     try:
         client = OAuthAPIClient(
