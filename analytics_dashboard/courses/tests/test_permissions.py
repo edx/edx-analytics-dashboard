@@ -2,6 +2,8 @@ import unittest.mock as mock
 import zlib
 
 import ddt
+import jwt
+from auth_backends.backends import EdXOAuth2
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -10,6 +12,7 @@ from django.test.utils import override_settings
 from django_dynamic_fixture import G
 from edx_django_utils.cache import TieredCache
 from social_django.models import UserSocialAuth
+from social_django.utils import load_strategy
 from waffle.testutils import override_switch
 
 from analytics_dashboard.courses import permissions
@@ -231,6 +234,22 @@ class PermissionsTests(TestCase):
         with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True):
             self.assertEqual(permissions.get_user_course_permissions(self.user), [self.course_id])
         self.assertCountEqual(expected_calls, mock_client.mock_calls)
+
+    @ddt.data(True, False)
+    def test_login_stores_lms_administrator_claim(self, administrator):
+        """
+        Verify a login stores the LMS administrator claim from the access token in the social auth extra_data, where
+        the permission check reads it.
+        """
+        backend = EdXOAuth2(load_strategy())
+        access_token = jwt.encode(
+            {'preferred_username': self.user.username, 'administrator': administrator}, 'secret', algorithm='HS256',
+        )
+
+        response = backend.user_data(access_token)
+        extra_data = backend.extra_data(self.user, self.user.username, response, details={})
+
+        self.assertIs(extra_data['administrator'], administrator)
 
     def _get_access_token_client_calls(self):
         return [
