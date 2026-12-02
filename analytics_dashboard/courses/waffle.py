@@ -44,7 +44,9 @@ def react_course_list_enabled(request):
 # .. toggle_default: False
 # .. toggle_description: When on, users the LMS reported as global staff at their last Insights login can see every
 #      course without Insights asking the LMS for their course list (for global staff the LMS returns every course).
-#      When off, Insights asks the LMS for their course list, as before.
+#      When off, Insights asks the LMS for their course list, as before. The check runs only when a user's course list
+#      isn't cached, so a list cached before the switch is turned on is used until it expires
+#      (COURSE_PERMISSIONS_TIMEOUT).
 # .. toggle_use_cases: opt_in
 # .. toggle_creation_date: 2026-11-27
 LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH = 'enable_lms_global_staff_all_courses'

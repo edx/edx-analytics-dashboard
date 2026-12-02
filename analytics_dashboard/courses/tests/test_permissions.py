@@ -201,6 +201,20 @@ class PermissionsTests(TestCase):
             self.assertEqual(permissions.get_user_course_permissions(self.user), [self.course_id])
         self.assertCountEqual(expected_calls, mock_client.mock_calls)
 
+    def test_cached_course_list_with_switch_on(self):
+        """
+        Verify a cached course list is returned without any query while the switch is on, even for LMS global staff:
+        the global staff check runs only when the course list isn't cached.
+        """
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        permissions.set_user_course_permissions(self.user, [self.course_id])
+
+        with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True):
+            with self.assertNumQueries(0):
+                courses = permissions.get_user_course_permissions(self.user)
+
+        self.assertEqual(courses, [self.course_id])
+
     @ddt.data(
         (False, {'administrator': True}),  # LMS global staff
         (True, {}),  # Insights staff
