@@ -203,6 +203,27 @@ describe('startReactPage', () => {
       expect(titles()).toEqual([rangeRow.catalog_course_title]);
     });
 
+    it('shows the page\'s own rows again, without a request, back on All Time', () => {
+      server.respondWith('GET', `${ROWS_URL}?timeframe=30d`, [
+        200, { 'Content-Type': 'application/json' }, JSON.stringify({ course_list_json: [fixture.rows[0]] }),
+      ]);
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#?timeframe=30d`);
+      start(modelWith({
+        course_list_json: fixture.rows,
+        programs_json: fixture.programs,
+        enable_course_filters: true,
+        course_list_rows_url: ROWS_URL,
+      }));
+      act(() => server.respond());
+      expect(titles().length).toBe(1);
+
+      act(() => root.querySelector('#timeframe-toggle').click());
+      act(() => root.querySelectorAll('.insights-timeframe-menu input[type="radio"]')[0].click());
+
+      expect(server.requests.length).toBe(1);
+      expect(titles().length).toBe(fixture.rows.length);
+    });
+
     it('is not shown, and nothing is fetched, without the server\'s URL for the rows of a range', () => {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#?timeframe=30d`);
       start(modelWith({ course_list_json: fixture.rows, enable_course_filters: true }));
