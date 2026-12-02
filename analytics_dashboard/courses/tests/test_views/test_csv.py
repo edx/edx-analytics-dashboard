@@ -323,6 +323,20 @@ class CourseIndexCSVTests(ViewTestMixin, TestCase):
     def test_response_no_data(self):
         self._test_csv([], '')
 
+    @override_switch('enable_course_filters', active=True)
+    @override_switch('enable_course_passing', active=True)
+    def test_response_leaves_out_fields_for_the_react_columns(self):
+        """ The API's fields for the React course list's columns don't change this file's columns. """
+        course_ids = [CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID]
+        summaries = get_mock_course_summaries(course_ids)
+        for summary in summaries:
+            summary.update(
+                total_engagements=1125, engagement_rate=0.75, b2b_count=4, b2c_count=10, sales_model='Mixed',
+                subscription_count=3, alacarte_count=11, funding_model='Mixed',
+            )
+        summaries_csv = get_mock_course_summaries_csv(course_ids, has_programs=True, has_passing=True)
+        self._test_csv(summaries, summaries_csv)
+
     @override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True)
     def test_response_lms_global_staff(self):
         """ With the switch on, LMS global staff who are not Insights staff get the CSV of every course. """

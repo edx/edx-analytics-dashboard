@@ -126,6 +126,13 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
             'masters': ('count_change_7_days',),
         }
     }
+    # The fields of the course list download. The API also sends fields for the new React course list (engagement,
+    # sales and funding counts); they are left out so this file keeps its columns.
+    legacy_fields = (
+        'availability', 'catalog_course', 'catalog_course_title', 'count', 'count_change_7_days', 'course_id',
+        'cumulative_count', 'end_date', 'enrollment_modes', 'pacing_type', 'passing_users', 'program_ids',
+        'program_titles', 'recent_count_change', 'start_date',
+    )
 
     def get_data(self):
         user = self.request.user
@@ -157,5 +164,8 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
                 summary['program_ids'] = ' | '.join([program['program_id'] for program in summary_programs])
                 summary['program_titles'] = ' | '.join([program['program_title'] for program in summary_programs])
 
+        summaries = [
+            {field: value for field, value in summary.items() if field in self.legacy_fields} for summary in summaries
+        ]
         summaries_csv = self.renderer.render(summaries)
         return summaries_csv
