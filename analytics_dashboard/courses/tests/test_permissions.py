@@ -2,6 +2,8 @@ import unittest.mock as mock
 import zlib
 
 import ddt
+import jwt
+from auth_backends.backends import EdXOAuth2
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -10,9 +12,12 @@ from django.test.utils import override_settings
 from django_dynamic_fixture import G
 from edx_django_utils.cache import TieredCache
 from social_django.models import UserSocialAuth
+from social_django.utils import load_strategy
+from waffle.testutils import override_switch
 
 from analytics_dashboard.courses import permissions
 from analytics_dashboard.courses.exceptions import PermissionsRetrievalFailedError
+from analytics_dashboard.courses.waffle import LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH
 
 User = get_user_model()
 
@@ -183,6 +188,83 @@ class PermissionsTests(TestCase):
         expected_calls = self._setup_mock_course_ids_responses_and_expects(mock_client, [self.new_course_id])
         self.assertEqual(permissions.get_user_course_permissions(self.user), [self.new_course_id])
         self.assertCountEqual(expected_calls, mock_client.mock_calls)
+
+    @mock.patch('analytics_dashboard.courses.permissions.OAuthAPIClient')
+    def test_lms_global_staff_with_switch_off(self, mock_client):
+        """
+        Verify LMS global staff still get their course list from the LMS when the switch is off.
+        """
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        expected_calls = self._setup_mock_course_ids_responses_and_expects(mock_client, [self.course_id])
+
+        with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=False):
+            self.assertEqual(permissions.get_user_course_permissions(self.user), [self.course_id])
+        self.assertCountEqual(expected_calls, mock_client.mock_calls)
+
+    def test_cached_course_list_with_switch_on(self):
+        """
+        Verify a cached course list is returned without any query while the switch is on, even for LMS global staff:
+        the global staff check runs only when the course list isn't cached.
+        """
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        permissions.set_user_course_permissions(self.user, [self.course_id])
+
+        with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True):
+            with self.assertNumQueries(0):
+                courses = permissions.get_user_course_permissions(self.user)
+
+        self.assertEqual(courses, [self.course_id])
+
+    @ddt.data(
+        (False, {'administrator': True}),  # LMS global staff
+        (True, {}),  # Insights staff
+    )
+    @ddt.unpack
+    @mock.patch('analytics_dashboard.courses.permissions.OAuthAPIClient')
+    def test_all_courses_with_switch_on(self, is_staff, extra_data, mock_client):
+        """
+        Verify LMS global staff and Insights staff get every course without the LMS call when the switch is on.
+        """
+        self.user.is_staff = is_staff
+        self.user.save()
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data=extra_data)
+
+        with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True):
+            self.assertIsNone(permissions.get_user_course_permissions(self.user))
+            self.assertTrue(permissions.user_can_view_course(self.user, self.course_id))
+        self.assertFalse(mock_client.mock_calls)
+
+    @ddt.data({'administrator': False}, {}, '{"administrator": true}', None)
+    @mock.patch('analytics_dashboard.courses.permissions.OAuthAPIClient')
+    def test_not_lms_global_staff_with_switch_on(self, extra_data, mock_client):
+        """
+        Verify users the LMS did not report as global staff still get their course list from the LMS when the switch
+        is on: the claim is false or missing, extra_data is an old string value, or the user has no social auth record.
+        """
+        if extra_data is not None:
+            G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data=extra_data)
+        expected_calls = self._setup_mock_course_ids_responses_and_expects(mock_client, [self.course_id])
+
+        with override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True):
+            self.assertEqual(permissions.get_user_course_permissions(self.user), [self.course_id])
+        self.assertCountEqual(expected_calls, mock_client.mock_calls)
+
+    @ddt.data(True, False)
+    def test_login_stores_lms_administrator_claim(self, administrator):
+        """
+        Verify each login stores the LMS administrator claim from the access token, replacing the value from the
+        previous login, so a user who loses LMS global staff is no longer treated as one after their next login.
+        """
+        social = G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        backend = EdXOAuth2(load_strategy())
+        access_token = jwt.encode(
+            {'preferred_username': self.user.username, 'administrator': administrator}, 'secret', algorithm='HS256',
+        )
+
+        response = backend.user_data(access_token)
+        social.set_extra_data(backend.extra_data(self.user, social.uid, response, details={}))
+
+        self.assertIs(permissions._is_lms_global_staff(self.user), administrator)  # pylint: disable=protected-access
 
     def _get_access_token_client_calls(self):
         return [

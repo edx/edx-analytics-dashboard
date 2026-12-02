@@ -9,6 +9,7 @@ from edx_django_utils.monitoring import set_custom_metric
 from edx_rest_api_client.client import OAuthAPIClient
 
 from analytics_dashboard.courses.exceptions import PermissionsRetrievalFailedError
+from analytics_dashboard.courses.waffle import lms_global_staff_all_courses_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,14 @@ def _get_lms_user_id_from_social_auth(user):
     return None
 
 
+def _is_lms_global_staff(user):
+    """ Return True if the LMS reported the user as global staff at their last login. """
+    social = user.social_auth.filter(provider=EdXOAuth2.name).order_by('-id').first()
+    extra_data = social.extra_data if social else None
+    # Old rows can hold extra_data as a string until the user's next login.
+    return isinstance(extra_data, dict) and extra_data.get('administrator') is True
+
+
 def get_user_course_permissions(user):
     """
     Return list of courses accessible by user or None to represent all courses.
@@ -161,22 +170,23 @@ def user_can_view_course(user, course_id):
     Returns:
         bool -- True, if user can view course; otherwise, False.
     """
-
-    if user.is_superuser or user.is_staff:
-        return True
-
     courses = get_user_course_permissions(user)
 
-    return course_id in courses
+    # None means every course
+    return courses is None or course_id in courses
 
 
 def _refresh_user_course_permissions(user):
     """
-    Refresh user course permissions from the auth server.
+    Refresh user course permissions from the auth server, or return None (all courses) for LMS global staff.
 
     Arguments
         user (User) --  User whose permissions should be refreshed
     """
+    # For LMS global staff the LMS returns every course, so asking it for their course list is not needed.
+    if lms_global_staff_all_courses_enabled() and _is_lms_global_staff(user):
+        return None
+
     response_data = None
     try:
         client = OAuthAPIClient(
