@@ -432,9 +432,16 @@ class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
 
     @override_switch('enable_course_filters', active=True)
     def test_sales_and_funding_read_only_their_own_segments(self):
-        """ The mock summaries have a cumulative_count, but a value from the URL can't make the filter read it. """
+        """
+        The mock summaries have a cumulative_count, but a value from the URL can't make the filter read it. They have no
+        subscription or a la carte counts, as for a date range, so Funding is not applied (Funding reading b2b_count is
+        checked in the presenter test).
+        """
         self.assertEqual(self.course_ids({'filtered': 'true', 'sales': 'cumulative'}), [])
-        self.assertEqual(self.course_ids({'filtered': 'true', 'funding': 'b2b'}), [])
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'funding': 'b2b'}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
 
     @override_switch('enable_course_filters', active=True)
     def test_filters_by_program(self):

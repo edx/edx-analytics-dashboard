@@ -293,12 +293,16 @@ class CourseSummariesPresenterTests(TestCase):
     def test_filter_by_query_copes_with_missing_and_null_fields(self):
         """ The API may send null for a missing title; a summary with no learner fields has no learners. """
         summaries = [{'course_id': 'a', 'catalog_course_title': None, 'catalog_course': None, 'availability': None}]
+        with_learners = {'course_id': 'b', 'b2b_count': 2}
 
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, 'a'), summaries)
         unknown = {'availability': ['unknown']}
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', unknown), summaries)
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'courses': ['a']}), summaries)
-        self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'sales': ['b2b']}), [])
+        sales = {'sales': ['b2b']}
+        self.assertEqual(
+            CourseSummariesPresenter.filter_by_query(summaries + [with_learners], '', sales), [with_learners],
+        )
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'program_ids': ['p']}, {}), [])
 
     @data(
@@ -311,9 +315,26 @@ class CourseSummariesPresenterTests(TestCase):
     @unpack
     def test_filter_by_query_sales_and_funding_need_learners_in_the_segment(self, summary, expected):
         summary = {**summary, 'course_id': 'a'}
-        result = CourseSummariesPresenter.filter_by_query([summary], '', {'sales': ['b2b']})
+        # Another summary has the counts, so the filter is applied (see the date range test below).
+        other = {'course_id': 'b', 'b2b_count': 0, 'b2c_count': 3}
+        result = CourseSummariesPresenter.filter_by_query([summary, other], '', {'sales': ['b2b']})
 
         self.assertEqual(result == [summary], expected)
+
+    def test_filter_by_query_skips_sales_and_funding_while_no_summary_has_their_counts(self):
+        """ For a date range the API sends the counts as null: the file keeps its rows, as the page does. """
+        summaries = [
+            {'course_id': 'a', 'availability': 'Current', 'b2b_count': None, 'b2c_count': None,
+             'subscription_count': None, 'alacarte_count': None},
+            {'course_id': 'b', 'availability': 'Archived', 'b2b_count': None, 'b2c_count': None,
+             'subscription_count': None, 'alacarte_count': None},
+        ]
+
+        for filters in ({'sales': ['b2b']}, {'funding': ['subscription']}, {'sales': ['b2c'], 'funding': ['alacarte']}):
+            with self.subTest(filters):
+                self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', filters), summaries)
+        both = {'sales': ['b2b'], 'availability': ['Archived']}
+        self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', both), summaries[1:])
 
     def test_filter_by_query_sales_and_funding_read_only_their_own_segments(self):
         """ A value that is not a segment of the filter matches nothing, and never reads another field. """

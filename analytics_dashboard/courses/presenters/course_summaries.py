@@ -57,10 +57,18 @@ class CourseSummariesPresenter(BasePresenter):
           search narrow each other. A filter without values is not applied. The ids are availability (a missing one
           is 'unknown'), pacing_type, program_ids (the programs the course belongs to, from `programs_by_course`),
           courses (the catalog course, or the course ID when it has none), and sales and funding, which match a
-          summary that has learners in a selected segment (see SEGMENTS; any other value matches nothing).
+          summary that has learners in a selected segment (see SEGMENTS; any other value matches nothing). While no
+          summary has the counts of Sales or Funding (a date range), that filter is not applied.
         """
         words = (search or '').lower().split()
         selected = {key: set(values) for key, values in (filters or {}).items() if values}
+        # Sales and Funding are skipped while no summary has their counts: the API sends them as null for a date range,
+        # and the page then skips them too (filters waiting for data, see selectors.js), so the file keeps its rows.
+        for filter_id, segments in cls.SEGMENTS.items():
+            if filter_id in selected and not any(
+                summary.get(f'{segment}_count') is not None for summary in summaries for segment in segments
+            ):
+                del selected[filter_id]
         programs_by_course = programs_by_course or {}
 
         # Each check says whether a summary matches the selected values of one filter.
