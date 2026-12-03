@@ -235,16 +235,16 @@ class CourseIndexJSONTests(ViewTestMixin, TestCase):
     """ The course rows that the React course list asks for when its Timeframe changes. """
     viewname = 'courses:index_json'
 
-    COURSE_IDS = [CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID]
+    COURSE_IDS = (CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID)
     ROWS = [{'course_id': CourseSamples.DEMO_COURSE_ID, 'count': 4, 'cumulative_count': 2}]
 
     def get_mock_data(self, course_ids):
         return [row for row in self.ROWS if row['course_id'] in course_ids], utils.CREATED_DATETIME
 
-    def get_json(self, params=None, **presenter_kwargs):
+    def get_json(self, params=None, courses=COURSE_IDS, **presenter_kwargs):
         """ Requests the rows with the user's courses and the presenter mocked; returns the response and the mock. """
         presenter_kwargs.setdefault('return_value', self.get_mock_data(self.COURSE_IDS))
-        with mock.patch(PERMISSIONS_METHOD, return_value=self.COURSE_IDS):
+        with mock.patch(PERMISSIONS_METHOD, return_value=courses):
             with mock.patch(SUMMARIES_METHOD, **presenter_kwargs) as summaries_presenter:
                 response = self.client.get(self.path(), params or {})
         return response, summaries_presenter
@@ -307,6 +307,16 @@ class CourseIndexJSONTests(ViewTestMixin, TestCase):
 
         self.assertEqual(response.status_code, 403)
         summaries_presenter.assert_not_called()
+
+    @override_flag('enable_react_course_list', active=True)
+    @override_switch('enable_course_filters', active=True)
+    def test_lms_global_staff_get_every_course(self):
+        """ The permissions are None (every course) for LMS global staff, as in CourseIndex. """
+        response, summaries_presenter = self.get_json({'timeframe': '7d'}, courses=None)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'course_list_json': self.ROWS})
+        summaries_presenter.assert_called_once_with(None, date_range={'last_days': 7})
 
     @override_flag('enable_react_course_list', active=True)
     def test_a_user_who_is_not_logged_in_is_refused(self):

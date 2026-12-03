@@ -298,7 +298,7 @@ class CourseIndexJSON(AnalyticsV1Mixin, LoginRequiredMixin, View):
             raise Http404
         user = request.user
         courses = permissions.get_user_course_permissions(user)
-        if not courses and not (user.is_superuser or user.is_staff):
+        if courses is not None and not courses:  # None means every course (LMS global staff)
             # The user is probably not a course administrator and should not be using this application.
             raise PermissionDenied
 

@@ -90,16 +90,27 @@ class CourseSummariesPresenter(BasePresenter):
             return self.CACHE_KEY
         return '_'.join([self.CACHE_KEY] + [f'{key}-{value}' for key, value in sorted(date_range.items())])
 
+    @staticmethod
+    def _is_cached_range(date_range):
+        """
+        Whether the full list for a date range is cached: All Time and the Timeframe's last-days presets only. A custom
+        range can be any pair of dates, so caching each one would fill the cache with lists that are rarely asked for
+        again.
+        """
+        return not date_range or 'last_days' in date_range
+
     def _get_summaries(self, course_ids=None, date_range=None):
         """Returns list of course summaries.
 
         If requesting full list and it's not cached or requesting a subset of course_summaries with the course_ids
-        parameter, summaries will be fetched from the analytics data API.
+        parameter, summaries will be fetched from the analytics data API. The full list of a custom date range is not
+        cached (see _is_cached_range).
         """
         summaries = None
         cache_key = self._get_cache_key(date_range)
-        if course_ids is None:
-            # we only cache the full list of summaries
+        # we only cache the full list of summaries
+        use_cache = course_ids is None and self._is_cached_range(date_range)
+        if use_cache:
             summaries = get_source_aware_cache(cache_key, self.client)
         if summaries is None:
             exclude = ['programs']  # we make a separate call to the programs endpoint
@@ -121,7 +132,7 @@ class CourseSummariesPresenter(BasePresenter):
                     for field, val in summary.items()
                 } for summary in summaries
             ]
-            if course_ids is None:
+            if use_cache:
                 set_source_aware_cache(
                     cache_key,
                     summaries,

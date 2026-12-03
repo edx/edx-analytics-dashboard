@@ -384,6 +384,20 @@ class CourseSummariesPresenterTests(TestCase):
         do_request.assert_called_once()
         cache.clear()
 
+    def test_the_full_list_of_a_custom_date_range_is_not_cached(self):
+        """ Any pair of dates is a custom range, so caching each would fill the cache; only the presets are cached. """
+        cache.clear()
+        presenter = CourseSummariesPresenter(Client('base_url'))
+        date_range = {'start_date': '2026-10-21', 'end_date': '2026-10-24'}
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request',
+                        mock.Mock(return_value=list(self._API_SUMMARIES.values()))) as do_request:
+            presenter.get_course_summaries(date_range=date_range)
+            presenter.get_course_summaries(date_range=date_range)
+
+        # Asked twice, fetched twice: the first answer was not cached.
+        self.assertEqual(do_request.call_count, 2)
+        cache.clear()
+
     def test_a_date_range_above_the_course_ids_cutoff_requests_the_full_list_for_the_range(self):
         cache.clear()
         presenter = CourseSummariesPresenter(Client('base_url'))
