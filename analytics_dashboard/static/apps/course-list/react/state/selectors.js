@@ -35,19 +35,30 @@ export function createSelectors({
   const filtersSelectors = { true: filtersSelector(true), false: filtersSelector(false) };
   const selectFilters = (state, show = showPending) => filtersSelectors[Boolean(show)](state);
 
+  // The filters that can be applied to the rows: a filter waiting for data is skipped while no row has it (for
+  // example Sales and Funding for a Timeframe range, whose counts the server doesn't send yet), so a selection kept
+  // from All Time doesn't empty the table. It applies again as soon as the rows have the data.
+  const selectApplicableFilters = createSelector(
+    [selectRows],
+    rows => filters.filter(filter => (
+      !filter.pendingFields
+      || rows.some(row => filter.pendingFields.some(field => !isEmpty(row[field])))
+    )),
+  );
+
   // The course runs that match the search text and the filters. Searching: a course run matches when any word of the
   // text is part of its title or course ID, ignoring case.
-  const matcher = (search, selected) => {
+  const matcher = (search, selected, applicable) => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     return (row) => {
       const text = `${row.catalog_course_title} ${row.course_id}`.toLowerCase();
       return (!words.length || words.some(word => text.indexOf(word) !== -1))
-        && filters.every(filter => !selected[filter.id] || filter.matches(row, selected[filter.id]));
+        && applicable.every(filter => !selected[filter.id] || filter.matches(row, selected[filter.id]));
     };
   };
   const selectFilteredRows = createSelector(
-    [selectRows, selectSearch, selectSelectedFilters],
-    (rows, search, selected) => rows.filter(matcher(search, selected)),
+    [selectRows, selectSearch, selectSelectedFilters, selectApplicableFilters],
+    (rows, search, selected, applicable) => rows.filter(matcher(search, selected, applicable)),
   );
 
   // The ids of the pending metrics whose field some row has. It looks at every row, so filtering doesn't change it, and
@@ -109,8 +120,8 @@ export function createSelectors({
 
   // The rows that match the search and the filters, in the order of the sort.
   const selectSortedRows = createSelector(
-    [selectAllRowsSorted, selectSearch, selectSelectedFilters],
-    (sorted, search, selected) => sorted.filter(matcher(search, selected)),
+    [selectAllRowsSorted, selectSearch, selectSelectedFilters, selectApplicableFilters],
+    (sorted, search, selected, applicable) => sorted.filter(matcher(search, selected, applicable)),
   );
 
   const selectResultCount = createSelector([selectFilteredRows], rows => rows.length);

@@ -159,6 +159,49 @@ describe('selectors', () => {
 
       expect(selectSummaryMetrics(state).map(entry => entry.value)).toEqual([2, 5]);
     });
+
+    describe('with a filter waiting for data, like Sales for a Timeframe range', () => {
+      const sales = {
+        id: 'sales',
+        pendingFields: ['b2b_count', 'b2c_count'],
+        matches: (row, selected) => selected.some(value => Number(row[`${value}_count`]) > 0),
+      };
+      const withSales = createSelectors({
+        filters: [...filters, sales], metrics, columns, showPending: true,
+      });
+      const ids = (select, rangeRows, query) => select(stateWith(rangeRows, query)).map(row => row.course_id);
+      // The rows of a range: the server sends null counts for B2B and B2C.
+      const rangeRows = [
+        {
+          course_id: 'a', color: 'red', b2b_count: null, b2c_count: null,
+        },
+        {
+          course_id: 'b', color: 'blue', b2b_count: null, b2c_count: null,
+        },
+      ];
+
+      it('skips the selection while no row has its data, so the table is not emptied', () => {
+        const query = { filters: { sales: ['b2b'] } };
+
+        expect(ids(withSales.selectFilteredRows, rangeRows, query)).toEqual(['a', 'b']);
+        expect(ids(withSales.selectSortedRows, rangeRows, query)).toEqual(['a', 'b']);
+        expect(withSales.selectResultCount(stateWith(rangeRows, query))).toBe(2);
+      });
+
+      it('still applies the other filters', () => {
+        expect(ids(withSales.selectFilteredRows, rangeRows, { filters: { sales: ['b2b'], color: ['blue'] } }))
+          .toEqual(['b']);
+      });
+
+      it('applies the selection again as soon as a row has its data, a 0 included', () => {
+        const allTimeRows = [
+          { course_id: 'a', b2b_count: 3, b2c_count: 0 },
+          { course_id: 'b', b2b_count: 0, b2c_count: 5 },
+        ];
+
+        expect(ids(withSales.selectFilteredRows, allTimeRows, { filters: { sales: ['b2b'] } })).toEqual(['a']);
+      });
+    });
   });
 
   describe('selectSortedRows', () => {
