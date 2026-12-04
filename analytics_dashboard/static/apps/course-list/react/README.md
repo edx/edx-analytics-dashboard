@@ -420,8 +420,9 @@ as Program and Course do; `selectFilters` works them out. A filter with no optio
 fixed values (as in the prototype), plus any other value the course rows have (`valueOptions`); Sales Model and Funding
 Model list the segments with learners (`segmentOptions`), or their fixed list while the data has none. Timeframe's
 ranges are fixed.
-`searchLabel` (its placeholder, for example `'Filter programs'`) puts a search box in the dropdown (it lists up to 50 matches), for long lists such as Program and
-Course. Course offers one option per catalog course (`catalog_course`; a run without one is its own course). The
+`searchLabel` (its placeholder, for example `'Filter programs'`) puts a search box in the dropdown, for long lists such as Program and
+Course. A list longer than 50 options shows the first 50, the selected ones first, and 50 more each time it is
+scrolled to the end, so all of it can be browsed; typing in the search box narrows it down (LP-1623). Course offers one option per catalog course (`catalog_course`; a run without one is its own course). The
 dropdowns are only shown when the server enabled the filters (`enable_course_filters`).
 
 **Filters waiting for data.** Sales Model and Funding Model read the fields of the pending B2B, B2C, Subscription and

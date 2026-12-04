@@ -186,6 +186,133 @@ describe('ControlsSection', () => {
     expect(store.getState().query.filters).toEqual({ courses: ['edX+C5', 'edX+C6'] });
   });
 
+  describe('a long list scrolled to its end (LP-1623)', () => {
+    const loadMany = (count) => {
+      const many = Array.from({ length: count }, (value, index) => ({
+        course_id: `run-${index}`, catalog_course: `edX+C${index}`, catalog_course_title: `Course ${1000 + index}`,
+      }));
+      act(() => store.dispatch(coursesLoaded({ rows: many, programs: [] })));
+    };
+    const optionsBox = () => element.querySelector('.insights-checkbox-menu-options');
+    const note = () => element.querySelector('.insights-checkbox-menu .insights-menu-note');
+    // The box is given its height here, so the test doesn't depend on the theme's style sheet being loaded.
+    const openMenu = () => {
+      act(() => element.querySelector('#courses-toggle').click());
+      optionsBox().style.maxHeight = '100px';
+      optionsBox().style.overflowY = 'auto';
+    };
+    const scrollTo = (top) => {
+      act(() => {
+        optionsBox().scrollTop = top;
+        fire(optionsBox(), 'scroll');
+      });
+    };
+    const scrollToEnd = () => scrollTo(optionsBox().scrollHeight);
+
+    beforeEach(render);
+
+    it('shows the next 50 options each time, until all of them are listed', () => {
+      loadMany(120);
+      openMenu();
+
+      expect(checkboxes().length).toBe(50);
+      scrollToEnd();
+      expect(checkboxes().length).toBe(100);
+      expect(checkboxes()[99].parentNode.textContent.trim()).toBe('Course 1099');
+      expect(note().textContent).toBe('Showing 100 of 120');
+      scrollToEnd();
+      expect(checkboxes().length).toBe(120);
+      expect(note()).toBeNull();
+      scrollToEnd();
+      expect(checkboxes().length).toBe(120);
+    });
+
+    it('shows no more options for a scroll event of the closed (hidden) menu', () => {
+      loadMany(120);
+      openMenu();
+      act(() => element.querySelector('#courses-toggle').click());
+      optionsBox().style.display = 'none';
+      scrollTo(0);
+      optionsBox().style.display = '';
+      openMenu();
+
+      expect(checkboxes().length).toBe(50);
+    });
+
+    it('shows no more options when the list is scrolled but not near its end', () => {
+      loadMany(120);
+      openMenu();
+      scrollTo(10);
+
+      expect(checkboxes().length).toBe(50);
+    });
+
+    it('adds one page for the several scroll events of one gesture', () => {
+      loadMany(200);
+      openMenu();
+      act(() => {
+        optionsBox().scrollTop = optionsBox().scrollHeight;
+        fire(optionsBox(), 'scroll');
+        fire(optionsBox(), 'scroll');
+      });
+
+      expect(checkboxes().length).toBe(100);
+    });
+
+    it('keeps the selected options first and adds the others after them, up to the last page', () => {
+      loadMany(120);
+      act(() => store.dispatch(filterChanged({ id: 'courses', values: ['edX+C119'] })));
+      openMenu();
+      scrollToEnd();
+
+      expect(checkboxes().length).toBe(100);
+      expect(checkboxes()[0].parentNode.textContent.trim()).toBe('Course 1119');
+      expect(checkboxes()[0].checked).toBe(true);
+      expect(checkboxes()[99].parentNode.textContent.trim()).toBe('Course 1098');
+
+      // The last page lists every option: the selected one stays first rather than jumping to its own place.
+      scrollToEnd();
+      expect(checkboxes().length).toBe(120);
+      expect(checkboxes()[0].parentNode.textContent.trim()).toBe('Course 1119');
+      expect(checkboxes()[0].checked).toBe(true);
+      expect(checkboxes()[119].parentNode.textContent.trim()).toBe('Course 1118');
+    });
+
+    it('starts the matches of a search again from the first 50, at the top', () => {
+      loadMany(300);
+      openMenu();
+      scrollToEnd();
+      scrollToEnd();
+      expect(checkboxes().length).toBe(150);
+
+      const menuSearch = element.querySelector('.insights-checkbox-menu input[type="search"]');
+      act(() => {
+        menuSearch.value = 'course 1';
+        fire(menuSearch, 'input');
+      });
+      expect(optionsBox().scrollTop).toBe(0);
+      expect(checkboxes().length).toBe(50);
+      expect(note().textContent).toBe('Showing 50 of 300');
+      scrollToEnd();
+      expect(checkboxes().length).toBe(100);
+    });
+
+    it('shows the first 50 again, from the top, when the menu is opened again', () => {
+      loadMany(120);
+      openMenu();
+      scrollToEnd();
+      expect(checkboxes().length).toBe(100);
+      expect(optionsBox().scrollTop).toBeGreaterThan(0);
+
+      // The menu stays in the page while closed: it must not open again scrolled to the end, which would show the
+      // next 50 at once.
+      act(() => element.querySelector('#courses-toggle').click());
+      openMenu();
+      expect(optionsBox().scrollTop).toBe(0);
+      expect(checkboxes().length).toBe(50);
+    });
+  });
+
   it('ties each label to its checkbox with an id Paragon makes, whatever characters the value has', () => {
     render();
     act(() => store.dispatch(coursesLoaded({
