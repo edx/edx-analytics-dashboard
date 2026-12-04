@@ -57,10 +57,18 @@ class CourseSummariesPresenter(BasePresenter):
           search narrow each other. A filter without values is not applied. The ids are availability (a missing one
           is 'unknown'), pacing_type, program_ids (the programs the course belongs to, from `programs_by_course`),
           courses (the catalog course, or the course ID when it has none), and sales and funding, which match a
-          summary that has learners in a selected segment (see SEGMENTS; any other value matches nothing).
+          summary that has learners in a selected segment (see SEGMENTS; any other value matches nothing). While no
+          summary has the counts of Sales or Funding (a date range), that filter is not applied.
         """
         words = (search or '').lower().split()
         selected = {key: set(values) for key, values in (filters or {}).items() if values}
+        # Sales and Funding are skipped while no summary has their counts: the API sends them as null for a date range,
+        # and the page then skips them too (filters waiting for data, see selectors.js), so the file keeps its rows.
+        for filter_id, segments in cls.SEGMENTS.items():
+            if filter_id in selected and not any(
+                summary.get(f'{segment}_count') is not None for summary in summaries for segment in segments
+            ):
+                del selected[filter_id]
         programs_by_course = programs_by_course or {}
 
         # Each check says whether a summary matches the selected values of one filter.
@@ -84,21 +92,45 @@ class CourseSummariesPresenter(BasePresenter):
 
         return [summary for summary in summaries if matches_search(summary) and matches_filters(summary)]
 
-    def _get_summaries(self, course_ids=None):
+    def _get_cache_key(self, date_range=None):
+        """Returns the cache key of the full list of summaries, one per date range (see get_course_summaries)."""
+        if not date_range:
+            return self.CACHE_KEY
+        return '_'.join([self.CACHE_KEY] + [f'{key}-{value}' for key, value in sorted(date_range.items())])
+
+    @staticmethod
+    def _is_cached_range(date_range):
+        """
+        Whether the full list for a date range is cached: All Time and the Timeframe's last-days presets only. A custom
+        range can be any pair of dates, so caching each one would fill the cache with lists that are rarely asked for
+        again.
+        """
+        return not date_range or 'last_days' in date_range
+
+    def _get_summaries(self, course_ids=None, date_range=None):
         """Returns list of course summaries.
 
         If requesting full list and it's not cached or requesting a subset of course_summaries with the course_ids
-        parameter, summaries will be fetched from the analytics data API.
+        parameter, summaries will be fetched from the analytics data API. The full list of a custom date range is not
+        cached (see _is_cached_range).
         """
         summaries = None
-        if course_ids is None:
-            # we only cache the full list of summaries
-            summaries = get_source_aware_cache(self.CACHE_KEY, self.client)
+        cache_key = self._get_cache_key(date_range)
+        # we only cache the full list of summaries
+        use_cache = course_ids is None and self._is_cached_range(date_range)
+        if use_cache:
+            summaries = get_source_aware_cache(cache_key, self.client)
         if summaries is None:
             exclude = ['programs']  # we make a separate call to the programs endpoint
             if not switch_is_active('enable_course_passing'):
                 exclude.append('passing_users')
-            summaries = self.client.course_summaries().course_summaries(course_ids=course_ids, exclude=exclude)
+            if date_range:
+                # The client library has no date range arguments, so the request is made with its parameters.
+                summaries = self.client.course_summaries().do_request(
+                    course_ids=course_ids, data={'exclude': exclude, **date_range},
+                )
+            else:
+                summaries = self.client.course_summaries().course_summaries(course_ids=course_ids, exclude=exclude)
             summaries = [
                 {
                     field: (
@@ -108,9 +140,9 @@ class CourseSummariesPresenter(BasePresenter):
                     for field, val in summary.items()
                 } for summary in summaries
             ]
-            if course_ids is None:
+            if use_cache:
                 set_source_aware_cache(
-                    self.CACHE_KEY,
+                    cache_key,
                     summaries,
                     self.client,
                     settings.COURSE_SUMMARIES_CACHE_TIMEOUT,
@@ -124,18 +156,21 @@ class CourseSummariesPresenter(BasePresenter):
             return self.parse_api_datetime(summary['created'])
         return None
 
-    def get_course_summaries(self, course_ids=None):
+    def get_course_summaries(self, course_ids=None, date_range=None):
         """
         Returns course summaries that match those listed in course_ids.  If
         no course IDs provided, all data will be returned.
+
+        date_range is the Analytics API's date range, {'last_days': N} or {'start_date': 'YYYY-MM-DD', 'end_date':
+        'YYYY-MM-DD'}: the enrollment counts are then those of the range (see the API's course_summaries endpoint).
         """
         if course_ids and len(course_ids) > settings.COURSE_SUMMARIES_IDS_CUTOFF:
             # Request all courses from the Analytics API and filter here
-            all_summaries = self._get_summaries()
+            all_summaries = self._get_summaries(date_range=date_range)
             summaries = self.filter_summaries(all_summaries, course_ids)
         else:
             # Request courses only in ID list from the Analytics API
-            summaries = self._get_summaries(course_ids=course_ids)
+            summaries = self._get_summaries(course_ids=course_ids, date_range=date_range)
 
         # sort by title by default with "None" values at the end
         summaries = sorted(

@@ -293,12 +293,16 @@ class CourseSummariesPresenterTests(TestCase):
     def test_filter_by_query_copes_with_missing_and_null_fields(self):
         """ The API may send null for a missing title; a summary with no learner fields has no learners. """
         summaries = [{'course_id': 'a', 'catalog_course_title': None, 'catalog_course': None, 'availability': None}]
+        with_learners = {'course_id': 'b', 'b2b_count': 2}
 
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, 'a'), summaries)
         unknown = {'availability': ['unknown']}
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', unknown), summaries)
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'courses': ['a']}), summaries)
-        self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'sales': ['b2b']}), [])
+        sales = {'sales': ['b2b']}
+        self.assertEqual(
+            CourseSummariesPresenter.filter_by_query(summaries + [with_learners], '', sales), [with_learners],
+        )
         self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', {'program_ids': ['p']}, {}), [])
 
     @data(
@@ -311,9 +315,26 @@ class CourseSummariesPresenterTests(TestCase):
     @unpack
     def test_filter_by_query_sales_and_funding_need_learners_in_the_segment(self, summary, expected):
         summary = {**summary, 'course_id': 'a'}
-        result = CourseSummariesPresenter.filter_by_query([summary], '', {'sales': ['b2b']})
+        # Another summary has the counts, so the filter is applied (see the date range test below).
+        other = {'course_id': 'b', 'b2b_count': 0, 'b2c_count': 3}
+        result = CourseSummariesPresenter.filter_by_query([summary, other], '', {'sales': ['b2b']})
 
         self.assertEqual(result == [summary], expected)
+
+    def test_filter_by_query_skips_sales_and_funding_while_no_summary_has_their_counts(self):
+        """ For a date range the API sends the counts as null: the file keeps its rows, as the page does. """
+        summaries = [
+            {'course_id': 'a', 'availability': 'Current', 'b2b_count': None, 'b2c_count': None,
+             'subscription_count': None, 'alacarte_count': None},
+            {'course_id': 'b', 'availability': 'Archived', 'b2b_count': None, 'b2c_count': None,
+             'subscription_count': None, 'alacarte_count': None},
+        ]
+
+        for filters in ({'sales': ['b2b']}, {'funding': ['subscription']}, {'sales': ['b2c'], 'funding': ['alacarte']}):
+            with self.subTest(filters):
+                self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', filters), summaries)
+        both = {'sales': ['b2b'], 'availability': ['Archived']}
+        self.assertEqual(CourseSummariesPresenter.filter_by_query(summaries, '', both), summaries[1:])
 
     def test_filter_by_query_sales_and_funding_read_only_their_own_segments(self):
         """ A value that is not a segment of the filter matches nothing, and never reads another field. """
@@ -350,3 +371,65 @@ class CourseSummariesPresenterTests(TestCase):
             'masters_enrollment': 1111,
         }
         self.assertEqual(metrics, expected)
+
+    def test_a_date_range_is_requested_with_the_range_parameters(self):
+        presenter = CourseSummariesPresenter(Client('base_url'))
+        course_ids = [CourseSamples.DEMO_COURSE_ID]
+        api_summaries = [self._API_SUMMARIES[CourseSamples.DEMO_COURSE_ID]]
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request',
+                        mock.Mock(return_value=api_summaries)) as do_request:
+            with mock.patch('analyticsclient.course_summaries.CourseSummaries.course_summaries') as all_time:
+                summaries, _ = presenter.get_course_summaries(course_ids, date_range={'last_days': 30})
+
+        all_time.assert_not_called()
+        do_request.assert_called_once_with(
+            course_ids=course_ids, data={'exclude': ['programs', 'passing_users'], 'last_days': 30},
+        )
+        self.assertEqual([summary['course_id'] for summary in summaries], course_ids)
+
+    def test_each_date_range_of_the_full_list_has_its_own_cache(self):
+        cache.clear()
+        presenter = CourseSummariesPresenter(Client('base_url'))
+        all_time = [self._API_SUMMARIES[CourseSamples.DEMO_COURSE_ID]]
+        last_week = [dict(self._API_SUMMARIES[CourseSamples.DEMO_COURSE_ID], count=1)]
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.course_summaries',
+                        mock.Mock(return_value=all_time)):
+            with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request',
+                            mock.Mock(return_value=last_week)) as do_request:
+                self.assertEqual(presenter.get_course_summaries()[0][0]['count'], all_time[0]['count'])
+                self.assertEqual(presenter.get_course_summaries(date_range={'last_days': 7})[0][0]['count'], 1)
+                # Read again: from the cache, and each from its own.
+                self.assertEqual(presenter.get_course_summaries(date_range={'last_days': 7})[0][0]['count'], 1)
+                self.assertEqual(presenter.get_course_summaries()[0][0]['count'], all_time[0]['count'])
+
+        do_request.assert_called_once()
+        cache.clear()
+
+    def test_the_full_list_of_a_custom_date_range_is_not_cached(self):
+        """ Any pair of dates is a custom range, so caching each would fill the cache; only the presets are cached. """
+        cache.clear()
+        presenter = CourseSummariesPresenter(Client('base_url'))
+        date_range = {'start_date': '2026-10-21', 'end_date': '2026-10-24'}
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request',
+                        mock.Mock(return_value=list(self._API_SUMMARIES.values()))) as do_request:
+            presenter.get_course_summaries(date_range=date_range)
+            presenter.get_course_summaries(date_range=date_range)
+
+        # Asked twice, fetched twice: the first answer was not cached.
+        self.assertEqual(do_request.call_count, 2)
+        cache.clear()
+
+    def test_a_date_range_above_the_course_ids_cutoff_requests_the_full_list_for_the_range(self):
+        cache.clear()
+        presenter = CourseSummariesPresenter(Client('base_url'))
+        course_ids = [CourseSamples.DEMO_COURSE_ID] * (settings.COURSE_SUMMARIES_IDS_CUTOFF + 1)
+        date_range = {'start_date': '2026-10-21', 'end_date': '2026-10-24'}
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request',
+                        mock.Mock(return_value=list(self._API_SUMMARIES.values()))) as do_request:
+            summaries, _ = presenter.get_course_summaries(course_ids, date_range=date_range)
+
+        do_request.assert_called_once_with(
+            course_ids=None, data={'exclude': ['programs', 'passing_users'], **date_range},
+        )
+        self.assertEqual([summary['course_id'] for summary in summaries], [CourseSamples.DEMO_COURSE_ID])
+        cache.clear()
