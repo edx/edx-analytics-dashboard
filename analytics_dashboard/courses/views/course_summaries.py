@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 from datetime import datetime
 
 from analyticsclient.exceptions import InvalidRequestError, NotFoundError
@@ -12,6 +13,7 @@ from django.views.generic import View
 from rest_framework_csv.renderers import CSVRenderer
 from waffle import switch_is_active
 
+from analytics_dashboard.core.exceptions import ServiceUnavailableError
 from analytics_dashboard.core.utils import remove_keys
 from analytics_dashboard.courses import permissions
 from analytics_dashboard.courses.presenters.course_summaries import CourseSummariesPresenter
@@ -63,6 +65,21 @@ def get_date_range(params):
     return None
 
 
+@contextmanager
+def _service_unavailable_on_timeout(user, courses):
+    """
+    Shows the 503 page instead of a 500 when an Analytics API call for the course list times out.
+    """
+    try:
+        yield
+    except AnalyticsTimeoutError as e:
+        logger.warning(
+            'The Analytics API timed out on the course list for user %s with %s courses: %s',
+            user.id, 'all' if courses is None else len(courses), e,
+        )
+        raise ServiceUnavailableError from e
+
+
 class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedViewMixin, LastUpdatedView,
                   LazyEncoderMixin, TemplateView):
     template_name = 'courses/index.html'
@@ -80,12 +97,13 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
         context = super().get_context_data(**kwargs)
         user = self.request.user
         courses = permissions.get_user_course_permissions(user)
-        if not courses and not (user.is_superuser or user.is_staff):
+        if courses is not None and not courses:  # None means every course
             # The user is probably not a course administrator and should not be using this application.
             raise PermissionDenied
 
         summaries_presenter = CourseSummariesPresenter(analytics_client=self.analytics_client)
-        summaries, last_updated = summaries_presenter.get_course_summaries(courses)
+        with _service_unavailable_on_timeout(user, courses):
+            summaries, last_updated = summaries_presenter.get_course_summaries(courses)
         summary = summaries_presenter.get_course_summary_metrics(summaries)
         react_enabled = react_course_list_enabled(self.request)
 
@@ -103,7 +121,8 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
 
         if enable_course_filters:
             programs_presenter = ProgramsPresenter(analytics_client=self.analytics_client)
-            programs = programs_presenter.get_programs(course_ids=courses)
+            with _service_unavailable_on_timeout(user, courses):
+                programs = programs_presenter.get_programs(course_ids=courses)
             data['programs_json'] = programs
 
         if react_enabled:
@@ -182,6 +201,13 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
             'masters': ('count_change_7_days',),
         }
     }
+    # The fields of the course list download. The API also sends fields for the new React course list (engagement,
+    # sales and funding counts); they are left out so this file keeps its columns.
+    legacy_fields = (
+        'availability', 'catalog_course', 'catalog_course_title', 'count', 'count_change_7_days', 'course_id',
+        'cumulative_count', 'end_date', 'enrollment_modes', 'pacing_type', 'passing_users', 'program_ids',
+        'program_titles', 'recent_count_change', 'start_date',
+    )
 
     # The columns of the course list table (static/apps/course-list/react/registries/columns.js), in its order, and the
     # CSV fields each one exports. The shared fixture spec/fixtures/csv-columns.json holds this list, so a column added
@@ -235,7 +261,7 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
     def get_data(self):
         user = self.request.user
         courses = permissions.get_user_course_permissions(user)
-        if not courses and not (user.is_superuser or user.is_staff):
+        if courses is not None and not courses:  # None means every course
             # The user is probably not a course administrator and should not be using this application.
             raise PermissionDenied
 
@@ -245,7 +271,8 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
         date_range = get_date_range(self.request.GET) if filtered and enable_course_filters else None
 
         presenter = CourseSummariesPresenter(analytics_client=self.analytics_client)
-        summaries, _ = presenter.get_course_summaries(courses, date_range=date_range)
+        with _service_unavailable_on_timeout(user, courses):
+            summaries, _ = presenter.get_course_summaries(courses, date_range=date_range)
 
         if not summaries:
             # Instead of returning a useless blank CSV, return a 404 error
@@ -254,7 +281,8 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
         programs = []
         if enable_course_filters:
             programs_presenter = ProgramsPresenter(analytics_client=self.analytics_client)
-            programs = programs_presenter.get_programs(course_ids=courses)
+            with _service_unavailable_on_timeout(user, courses):
+                programs = programs_presenter.get_programs(course_ids=courses)
         programs_by_course = presenter.programs_by_course(programs)
 
         header = None
@@ -277,6 +305,12 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
         if header:
             # Only these fields, in this order. With no course left, the file is the header row alone.
             return self.renderer.render(summaries, renderer_context={'header': header})
+        if not filtered:
+            # The legacy page's download keeps its columns; the React page's (filtered) one has the fields it asked for.
+            summaries = [
+                {field: value for field, value in summary.items() if field in self.legacy_fields}
+                for summary in summaries
+            ]
         return self.renderer.render(summaries)
 
 

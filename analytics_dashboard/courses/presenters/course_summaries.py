@@ -1,8 +1,10 @@
 from analyticsclient.constants import enrollment_modes
+from analyticsclient.exceptions import NotFoundError
 from django.conf import settings
 from waffle import switch_is_active
 
 from analytics_dashboard.core.cache import get_source_aware_cache, set_source_aware_cache
+from analytics_dashboard.core.utils import sanitize_cache_key
 from analytics_dashboard.courses.presenters import BasePresenter
 
 
@@ -92,16 +94,29 @@ class CourseSummariesPresenter(BasePresenter):
 
         return [summary for summary in summaries if matches_search(summary) and matches_filters(summary)]
 
-    def _get_cache_key(self, date_range=None):
-        """Returns the cache key of the full list of summaries, one per date range (see get_course_summaries)."""
-        if not date_range:
-            return self.CACHE_KEY
-        return '_'.join([self.CACHE_KEY] + [f'{key}-{value}' for key, value in sorted(date_range.items())])
+    def _get_cache_key(self, course_ids, exclude, date_range=None):
+        """Returns the cache key for the requested summaries, or None if they should not be cached.
+
+        The full list has one key per date range. A set of course IDs gets a key built from the API URL (which
+        includes the API version), the excluded fields, the date range and the course IDs. Only All Time and the
+        Timeframe's last-days presets are cached (see _is_cached_range).
+        """
+        if not self._is_cached_range(date_range):
+            return None
+        range_parts = [f'{key}-{value}' for key, value in sorted((date_range or {}).items())]
+        if course_ids is None:
+            return '_'.join([self.CACHE_KEY] + range_parts)
+        if not course_ids:
+            return None
+        key = '|'.join(
+            [self.client.base_url, ','.join(sorted(exclude))] + range_parts + [','.join(sorted(set(course_ids)))]
+        )
+        return f'{self.CACHE_KEY}_{sanitize_cache_key(key)}'
 
     @staticmethod
     def _is_cached_range(date_range):
         """
-        Whether the full list for a date range is cached: All Time and the Timeframe's last-days presets only. A custom
+        Whether the summaries of a date range are cached: All Time and the Timeframe's last-days presets only. A custom
         range can be any pair of dates, so caching each one would fill the cache with lists that are rarely asked for
         again.
         """
@@ -110,27 +125,38 @@ class CourseSummariesPresenter(BasePresenter):
     def _get_summaries(self, course_ids=None, date_range=None):
         """Returns list of course summaries.
 
-        If requesting full list and it's not cached or requesting a subset of course_summaries with the course_ids
-        parameter, summaries will be fetched from the analytics data API. The full list of a custom date range is not
-        cached (see _is_cached_range).
+        Summaries are read from the cache. If they are not cached, they are fetched from the analytics data API
+        and cached, except for a custom date range (see _is_cached_range). If the API has no summaries for the
+        courses, an empty list is returned and not cached.
         """
+        exclude = ['programs']  # we make a separate call to the programs endpoint
+        if not switch_is_active('enable_course_passing'):
+            exclude.append('passing_users')
+        cache_key = self._get_cache_key(course_ids, exclude, date_range)
+
         summaries = None
-        cache_key = self._get_cache_key(date_range)
-        # we only cache the full list of summaries
-        use_cache = course_ids is None and self._is_cached_range(date_range)
-        if use_cache:
+        if cache_key:
             summaries = get_source_aware_cache(cache_key, self.client)
         if summaries is None:
-            exclude = ['programs']  # we make a separate call to the programs endpoint
-            if not switch_is_active('enable_course_passing'):
-                exclude.append('passing_users')
-            if date_range:
-                # The client library has no date range arguments, so the request is made with its parameters.
-                summaries = self.client.course_summaries().do_request(
-                    course_ids=course_ids, data={'exclude': exclude, **date_range},
-                )
-            else:
-                summaries = self.client.course_summaries().course_summaries(course_ids=course_ids, exclude=exclude)
+            timeout = self.client.timeout
+            if course_ids and settings.COURSE_SUMMARIES_API_TIMEOUT:
+                # The summaries of a user's courses can take longer than other calls, so they can have their own
+                # timeout. Views create a client for each request, so this does not change other requests' timeout.
+                self.client.timeout = settings.COURSE_SUMMARIES_API_TIMEOUT
+            try:
+                if date_range:
+                    # The client library has no date range arguments, so the request is made with its parameters.
+                    summaries = self.client.course_summaries().do_request(
+                        course_ids=course_ids, data={'exclude': exclude, **date_range},
+                    )
+                else:
+                    summaries = self.client.course_summaries().course_summaries(course_ids=course_ids, exclude=exclude)
+            except NotFoundError:
+                # The API returns a 404 when none of the courses has summaries yet, for example new courses. Not
+                # caching the empty list lets the courses show up as soon as their summaries exist.
+                return []
+            finally:
+                self.client.timeout = timeout
             summaries = [
                 {
                     field: (
@@ -140,7 +166,7 @@ class CourseSummariesPresenter(BasePresenter):
                     for field, val in summary.items()
                 } for summary in summaries
             ]
-            if use_cache:
+            if cache_key:
                 set_source_aware_cache(
                     cache_key,
                     summaries,
