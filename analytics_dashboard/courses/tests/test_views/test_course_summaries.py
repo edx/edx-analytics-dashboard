@@ -3,8 +3,14 @@ import json
 from pathlib import Path
 
 import unittest.mock as mock
-from ddt import data, ddt
+from analyticsclient.exceptions import InvalidRequestError, NotFoundError
+from analyticsclient.exceptions import TimeoutError as AnalyticsTimeoutError
+from ddt import data, ddt, unpack
+from django.core.cache import cache
 from django.test import TestCase
+from django.urls import reverse
+from django_dynamic_fixture import G
+from social_django.models import UserSocialAuth
 from waffle.testutils import override_flag, override_switch
 
 import analytics_dashboard.courses.tests.utils as utils
@@ -12,6 +18,8 @@ from analytics_dashboard.courses.exceptions import PermissionsRetrievalFailedErr
 from analytics_dashboard.courses.tests.test_middleware import CoursePermissionsExceptionMixin
 from analytics_dashboard.courses.tests.test_views import ViewTestMixin
 from analytics_dashboard.courses.tests.utils import CourseSamples
+from analytics_dashboard.courses.views.course_summaries import get_date_range
+from analytics_dashboard.courses.waffle import LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH
 
 PERMISSIONS_METHOD = 'analytics_dashboard.courses.views.course_summaries.permissions.get_user_course_permissions'
 SUMMARIES_METHOD = \
@@ -19,6 +27,7 @@ SUMMARIES_METHOD = \
 SUMMARY_METRICS_METHOD = \
     'analytics_dashboard.courses.presenters.course_summaries.CourseSummariesPresenter.get_course_summary_metrics'
 PROGRAMS_METHOD = 'analytics_dashboard.courses.presenters.programs.ProgramsPresenter.get_programs'
+SUMMARIES_API = 'analyticsclient.course_summaries.CourseSummaries.course_summaries'
 
 # Expected text of the Total Enrollment card. The React card's JavaScript tests read the same file, so the
 # server-rendered and React versions are held to the same expectations.
@@ -96,11 +105,55 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
         response = self.client.get(self.path())
         self.assertEqual(response.status_code, 403)
 
+    @override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True)
+    def test_get_lms_global_staff(self):
+        """ With the switch on, LMS global staff who are not Insights staff see every course instead of a 403. """
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        self.revoke_permissions(self.user)  # no cached course list, as for global staff
+        with mock.patch(SUMMARIES_METHOD, return_value=self.get_mock_data([])) as summaries_presenter:
+            response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 200)
+        summaries_presenter.assert_called_with(None)
+
     @mock.patch('analytics_dashboard.courses.permissions.get_user_course_permissions',
                 mock.Mock(side_effect=PermissionsRetrievalFailedError))
     def test_get_with_permissions_error(self):
         response = self.client.get(self.path())
         self.assertIsPermissionsRetrievalFailedResponse(response)
+
+    @override_switch('enable_course_filters', active=True)
+    @data(SUMMARIES_METHOD, PROGRAMS_METHOD)
+    def test_get_with_analytics_api_timeout(self, timed_out_method):
+        """ A timeout of the summaries or programs call shows the 503 page, not a 500, and is logged. """
+        course_ids = [CourseSamples.DEMO_COURSE_ID]
+        patches = {
+            SUMMARIES_METHOD: mock.patch(SUMMARIES_METHOD, return_value=self.get_mock_data(course_ids)),
+            PROGRAMS_METHOD: mock.patch(PROGRAMS_METHOD, return_value=self.get_programs_mock_data(course_ids)),
+        }
+        patches[timed_out_method] = mock.patch(timed_out_method, side_effect=AnalyticsTimeoutError('timed out'))
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch(PERMISSIONS_METHOD, return_value=course_ids))
+            for patch in patches.values():
+                stack.enter_context(patch)
+            with self.assertLogs('analytics_dashboard.courses.views.course_summaries', level='WARNING') as logs:
+                response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 503)
+        self.assertTemplateUsed(response, '503.html')
+        self.assertIn(f'for user {self.user.id} with 1 courses', logs.output[0])
+
+    def test_get_without_summaries(self):
+        """ A 404 from the API, when none of the courses has summaries, shows an empty course list, not a 500. """
+        cache.clear()
+        course_ids = [CourseSamples.DEMO_COURSE_ID]
+        with mock.patch(PERMISSIONS_METHOD, return_value=course_ids):
+            with mock.patch(SUMMARIES_API, side_effect=NotFoundError('not found')):
+                response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 200)
+        page_data = json.loads(response.context['page_data'])
+        self.assertListEqual(page_data['course']['course_list_json'], [])
 
     def get_course_index(self, summary=None):
         """ Requests the course list page with the course data mocked, and optionally the summary metrics. """
@@ -144,7 +197,7 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
         response = self.get_course_index()
         self.assertFalse(response.context['enable_react_course_list'])
         course_data = json.loads(response.context['page_data'])['course']
-        for key in ('enable_react_course_list', 'summary', 'summary_text'):
+        for key in ('enable_react_course_list', 'summary', 'summary_text', 'course_list_rows_url'):
             self.assertNotIn(key, course_data)
         self.assertContains(response, 'data-stat-type="total_enrollment">')
         self.assertContains(response, 'course-list-app-container')
@@ -158,6 +211,7 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
         self.assertTrue(response.context['enable_react_course_list'])
         course_data = json.loads(response.context['page_data'])['course']
         self.assertIs(course_data['enable_react_course_list'], True)
+        self.assertEqual(course_data['course_list_rows_url'], reverse('courses:index_json'))
         self.assertEqual(course_data['summary'], response.context['summary'])
         self.assertEqual(course_data['summary_text'], SUMMARY_TEXT)
         # The legacy card and the React card have the same Total Enrollment label (the React tooltip differs: the
@@ -187,3 +241,136 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
         response = self.get_course_index(self.summary_with_total_enrollment(case['value']))
         course_data = json.loads(response.context['page_data'])['course']
         self.assertEqual(course_data['summary']['total_enrollment'], case['value'])
+
+
+@ddt
+class GetDateRangeTests(TestCase):
+    """ The Analytics API date range of the course list page's Timeframe. """
+
+    @data(
+        ({'timeframe': '7d'}, {'last_days': 7}),
+        ({'timeframe': '30d'}, {'last_days': 30}),
+        ({'timeframe': '60d', 'from': '2026-01-01', 'to': '2026-01-02'}, {'last_days': 60}),
+        (
+            {'timeframe': 'custom', 'from': '2026-10-21', 'to': '2026-10-24'},
+            {'start_date': '2026-10-21', 'end_date': '2026-10-24'},
+        ),
+        (
+            {'timeframe': 'custom', 'from': '2026-10-21', 'to': '2026-10-21'},
+            {'start_date': '2026-10-21', 'end_date': '2026-10-21'},
+        ),
+    )
+    @unpack
+    def test_a_timeframe_gives_its_range(self, params, expected):
+        self.assertEqual(get_date_range(params), expected)
+
+    @data(
+        {},
+        {'timeframe': 'all'},
+        {'timeframe': '90d'},
+        {'timeframe': 'custom'},
+        {'timeframe': 'custom', 'from': '2026-10-21'},
+        {'timeframe': 'custom', 'to': '2026-10-21'},
+        {'timeframe': 'custom', 'from': '2026-10-24', 'to': '2026-10-21'},
+        {'timeframe': 'custom', 'from': '2026-02-30', 'to': '2026-03-01'},
+        {'timeframe': 'custom', 'from': '21/10/2026', 'to': '2026-10-24'},
+    )
+    def test_anything_else_is_all_time(self, params):
+        self.assertIsNone(get_date_range(params))
+
+
+@ddt
+class CourseIndexJSONTests(ViewTestMixin, TestCase):
+    """ The course rows that the React course list asks for when its Timeframe changes. """
+    viewname = 'courses:index_json'
+
+    COURSE_IDS = (CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID)
+    ROWS = [{'course_id': CourseSamples.DEMO_COURSE_ID, 'count': 4, 'cumulative_count': 2}]
+
+    def get_mock_data(self, course_ids):
+        return [row for row in self.ROWS if row['course_id'] in course_ids], utils.CREATED_DATETIME
+
+    def get_json(self, params=None, courses=COURSE_IDS, **presenter_kwargs):
+        """ Requests the rows with the user's courses and the presenter mocked; returns the response and the mock. """
+        presenter_kwargs.setdefault('return_value', self.get_mock_data(self.COURSE_IDS))
+        with mock.patch(PERMISSIONS_METHOD, return_value=courses):
+            with mock.patch(SUMMARIES_METHOD, **presenter_kwargs) as summaries_presenter:
+                response = self.client.get(self.path(), params or {})
+        return response, summaries_presenter
+
+    def test_flag_off_is_a_404(self):
+        response, summaries_presenter = self.get_json({'timeframe': '30d'})
+
+        self.assertEqual(response.status_code, 404)
+        summaries_presenter.assert_not_called()
+
+    @override_flag('enable_react_course_list', active=True)
+    @override_switch('enable_course_filters', active=True)
+    @data(
+        ({'timeframe': '30d'}, {'last_days': 30}),
+        ({'timeframe': 'custom', 'from': '2026-10-21', 'to': '2026-10-24'},
+         {'start_date': '2026-10-21', 'end_date': '2026-10-24'}),
+        ({}, None),
+        ({'timeframe': 'custom', 'from': '2026-10-21'}, None),
+    )
+    @unpack
+    def test_rows_of_the_timeframe(self, params, date_range):
+        response, summaries_presenter = self.get_json(params)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        self.assertEqual(response.json(), {'course_list_json': self.ROWS})
+        summaries_presenter.assert_called_once_with(self.COURSE_IDS, date_range=date_range)
+
+    @override_flag('enable_react_course_list', active=True)
+    def test_without_the_filters_switch_the_rows_are_all_time(self):
+        """ The page shows the Timeframe only with the filters switch on. """
+        response, summaries_presenter = self.get_json({'timeframe': '30d'})
+
+        self.assertEqual(response.status_code, 200)
+        summaries_presenter.assert_called_once_with(self.COURSE_IDS, date_range=None)
+
+    @override_flag('enable_react_course_list', active=True)
+    @override_switch('enable_course_filters', active=True)
+    def test_no_summaries_is_an_empty_list(self):
+        response, _ = self.get_json({'timeframe': '7d'}, side_effect=NotFoundError)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'course_list_json': []})
+
+    @override_flag('enable_react_course_list', active=True)
+    @override_switch('enable_course_filters', active=True)
+    @data((InvalidRequestError, 400), (AnalyticsTimeoutError, 503))
+    @unpack
+    def test_api_errors(self, error, status):
+        response, _ = self.get_json({'timeframe': '7d'}, side_effect=error)
+
+        self.assertEqual(response.status_code, status)
+        self.assertIn('error', response.json())
+
+    @override_flag('enable_react_course_list', active=True)
+    def test_a_user_without_courses_is_refused(self):
+        with mock.patch(PERMISSIONS_METHOD, return_value=[]):
+            with mock.patch(SUMMARIES_METHOD) as summaries_presenter:
+                response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 403)
+        summaries_presenter.assert_not_called()
+
+    @override_flag('enable_react_course_list', active=True)
+    @override_switch('enable_course_filters', active=True)
+    def test_lms_global_staff_get_every_course(self):
+        """ The permissions are None (every course) for LMS global staff, as in CourseIndex. """
+        response, summaries_presenter = self.get_json({'timeframe': '7d'}, courses=None)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'course_list_json': self.ROWS})
+        summaries_presenter.assert_called_once_with(None, date_range={'last_days': 7})
+
+    @override_flag('enable_react_course_list', active=True)
+    def test_a_user_who_is_not_logged_in_is_refused(self):
+        self.client.logout()
+        response, summaries_presenter = self.get_json({'timeframe': '7d'})
+
+        self.assertEqual(response.status_code, 403)
+        summaries_presenter.assert_not_called()

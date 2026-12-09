@@ -6,10 +6,13 @@ import urllib
 from pathlib import Path
 
 from analyticsclient.exceptions import NotFoundError
+from analyticsclient.exceptions import TimeoutError as AnalyticsTimeoutError
 from ddt import data, ddt
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django_dynamic_fixture import G
+from social_django.models import UserSocialAuth
 from waffle.testutils import override_switch
 
 from analytics_dashboard.courses.tests.test_views import ViewTestMixin
@@ -28,6 +31,7 @@ from analytics_dashboard.courses.tests.utils import (
     get_mock_programs,
 )
 from analytics_dashboard.courses.views.course_summaries import CourseIndexCSV
+from analytics_dashboard.courses.waffle import LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH
 
 
 @ddt
@@ -265,6 +269,21 @@ class CourseIndexCSVTests(ViewTestMixin, TestCase):
             self.assertIsValidCSV(csv_data)
 
     @override_switch('enable_course_filters', active=True)
+    @data(
+        'analytics_dashboard.courses.presenters.course_summaries.CourseSummariesPresenter.get_course_summaries',
+        'analytics_dashboard.courses.presenters.programs.ProgramsPresenter.get_programs',
+    )
+    def test_response_with_analytics_api_timeout(self, timed_out_method):
+        """ A timeout of the summaries or programs call shows the 503 page, not a 500, and is logged. """
+        with mock.patch(timed_out_method, side_effect=AnalyticsTimeoutError('timed out')):
+            with self.assertLogs('analytics_dashboard.courses.views.course_summaries', level='WARNING') as logs:
+                response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 503)
+        self.assertTemplateUsed(response, '503.html')
+        self.assertIn(f'for user {self.user.id} with 2 courses', logs.output[0])
+
+    @override_switch('enable_course_filters', active=True)
     @override_switch('enable_course_passing', active=False)
     @data(
         [CourseSamples.DEMO_COURSE_ID],
@@ -310,6 +329,35 @@ class CourseIndexCSVTests(ViewTestMixin, TestCase):
 
     def test_response_no_data(self):
         self._test_csv([], '')
+
+    @override_switch('enable_course_filters', active=True)
+    @override_switch('enable_course_passing', active=True)
+    def test_response_leaves_out_fields_for_the_react_columns(self):
+        """ The API's fields for the React course list's columns don't change this file's columns. """
+        course_ids = [CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID]
+        summaries = get_mock_course_summaries(course_ids)
+        for summary in summaries:
+            summary.update(
+                total_engagements=1125, engagement_rate=0.75, b2b_count=4, b2c_count=10, sales_model='Mixed',
+                subscription_count=3, alacarte_count=11, funding_model='Mixed',
+            )
+        summaries_csv = get_mock_course_summaries_csv(course_ids, has_programs=True, has_passing=True)
+        self._test_csv(summaries, summaries_csv)
+
+    @override_switch(LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH, active=True)
+    def test_response_lms_global_staff(self):
+        """ With the switch on, LMS global staff who are not Insights staff get the CSV of every course. """
+        G(UserSocialAuth, user=self.user, provider='edx-oauth2', extra_data={'administrator': True})
+        self.revoke_permissions(self.user)  # no cached course list, as for global staff
+        summaries = get_mock_course_summaries([CourseSamples.DEMO_COURSE_ID])
+        with mock.patch(
+            'analytics_dashboard.courses.presenters.course_summaries.CourseSummariesPresenter.get_course_summaries',
+            return_value=(summaries, None),
+        ) as summaries_presenter:
+            response = self.client.get(self.path())
+
+        self.assertEqual(response.status_code, 200)
+        summaries_presenter.assert_called_with(None, date_range=None)
 
 
 # The CSV fields of each column of the course list table, shared with the React page's tests.
@@ -382,6 +430,30 @@ class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
         self.assertEqual(ignored, whole)
         self.assertIn(b'enrollment_modes.audit.count', ignored)
 
+    def presenter_date_range(self, params):
+        """ Requests the CSV and returns the date range that the presenter was asked for. """
+        with mock.patch(PRESENTER_SUMMARIES, return_value=(self.summaries(), None)) as presenter:
+            response = self.client.get(self.path(), params)
+        self.assertEqual(response.status_code, 200)
+        return presenter.call_args[1]['date_range']
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_follows_the_timeframe(self):
+        self.assertEqual(self.presenter_date_range({'filtered': 'true', 'timeframe': '60d'}), {'last_days': 60})
+        custom = {'filtered': 'true', 'timeframe': 'custom', 'from': '2026-10-21', 'to': '2026-10-24'}
+        self.assertEqual(self.presenter_date_range(custom), {'start_date': '2026-10-21', 'end_date': '2026-10-24'})
+        self.assertIsNone(self.presenter_date_range({'filtered': 'true'}))
+
+    @override_switch('enable_course_filters', active=True)
+    def test_the_timeframe_is_ignored_without_filtered(self):
+        """ The legacy download is always the whole list, as it is today. """
+        self.assertIsNone(self.presenter_date_range({'timeframe': '60d'}))
+
+    @override_switch('enable_course_filters', active=False)
+    def test_the_timeframe_is_ignored_without_the_filters_switch(self):
+        """ The page shows the Timeframe only with the filters switch on. """
+        self.assertIsNone(self.presenter_date_range({'filtered': 'true', 'timeframe': '60d'}))
+
     @override_switch('enable_course_filters', active=True)
     def test_filtered_without_parameters_is_the_whole_list(self):
         self.assertEqual(
@@ -408,9 +480,16 @@ class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
 
     @override_switch('enable_course_filters', active=True)
     def test_sales_and_funding_read_only_their_own_segments(self):
-        """ The mock summaries have a cumulative_count, but a value from the URL can't make the filter read it. """
+        """
+        The mock summaries have a cumulative_count, but a value from the URL can't make the filter read it. They have no
+        subscription or a la carte counts, as for a date range, so Funding is not applied (Funding reading b2b_count is
+        checked in the presenter test).
+        """
         self.assertEqual(self.course_ids({'filtered': 'true', 'sales': 'cumulative'}), [])
-        self.assertEqual(self.course_ids({'filtered': 'true', 'funding': 'b2b'}), [])
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'funding': 'b2b'}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
 
     @override_switch('enable_course_filters', active=True)
     def test_filters_by_program(self):
@@ -502,6 +581,25 @@ class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
 
         self.assertIn('enrollment_modes.audit.count', header)
         self.assertIn('program_titles', header)
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_keeps_the_fields_of_the_react_columns(self):
+        """ Only the legacy page's download leaves out the React columns' fields; the React page's keeps them. """
+        original = self.summaries
+
+        def summaries():
+            rows = original()
+            for row in rows:
+                row.update(total_engagements=3, engagement_rate=0.5, sales_model='B2B', funding_model='Subscription')
+            return rows
+
+        with mock.patch.object(self, 'summaries', summaries):
+            filtered_header = self.get_csv({'filtered': 'true'})[2]
+            legacy_header = self.get_csv()[2]
+
+        for field in ('total_engagements', 'engagement_rate', 'sales_model', 'funding_model'):
+            self.assertIn(field, filtered_header)
+            self.assertNotIn(field, legacy_header)
 
     @override_switch('enable_course_filters', active=True)
     def test_no_course_left_gives_the_header_row_alone(self):
