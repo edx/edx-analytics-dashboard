@@ -1,9 +1,10 @@
 /**
- * Set to false before the page is released (see the release checklist in the plan): real users must never see a
- * column of "--". While true, pending columns (below) and pending summary cards (registries/metrics.js) are shown even
- * before the server sends their data, so the full page can be built and reviewed.
+ * False: real users must never see a column of "--", nor a filter that can't filter. Pending columns (below), pending
+ * summary cards (registries/metrics.js) and filters waiting for data (registries/filters.js) are shown only once a row
+ * has their data, and the address's values of such a filter are ignored until then. Set it to true only locally, to
+ * build or review the full page before the server sends the data.
  */
-export const SHOW_PENDING_COLUMNS = true;
+export const SHOW_PENDING_COLUMNS = false;
 
 /**
  * The columns of the course table, in the order they are shown. Adding a column means adding one entry here.

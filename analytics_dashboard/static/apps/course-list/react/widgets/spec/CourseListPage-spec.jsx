@@ -73,7 +73,8 @@ describe('CourseListPage', () => {
     dispatch(coursesLoaded({ rows: [], programs: [] }));
     render();
 
-    expect(element.querySelectorAll('.pgn__card').length).toBe(6);
+    // No row has total_engagements, so its card is left out.
+    expect(element.querySelectorAll('.pgn__card').length).toBe(5);
     expect(element.querySelector('input[type="search"]')).not.toBeNull();
     expect(placeholders()).toEqual([]);
     expect(element.textContent).toContain('Course runs: 0');
