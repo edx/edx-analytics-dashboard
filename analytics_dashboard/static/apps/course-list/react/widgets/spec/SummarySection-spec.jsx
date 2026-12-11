@@ -60,6 +60,7 @@ describe('SummarySection', () => {
 
   it('has a card for each metric of the registry, in order, with the label from the page data', () => {
     dispatch(summaryTextLoaded(text));
+    dispatch(coursesLoaded({ rows: normalizeCourseRows([{ course_id: 'a', total_engagements: 10 }]), programs: [] }));
     render(<SummarySection />);
 
     const labels = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h4'), node => node.textContent);
@@ -70,7 +71,7 @@ describe('SummarySection', () => {
     expect(element.querySelectorAll('.insights-summary-cards > .insights-summary-col > .pgn__card').length).toBe(6);
   });
 
-  it('shows every card\'s number from the course rows, and "--" for Total Engagements while the API has no data', () => {
+  it('shows every card\'s number from the course rows, and no Total Engagements card while the API has no data', () => {
     dispatch(summaryTextLoaded(text));
     // Normalized as the page-model bridge stores them.
     dispatch(coursesLoaded({
@@ -91,7 +92,9 @@ describe('SummarySection', () => {
     render(<SummarySection />);
 
     const numbers = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h2'), node => node.textContent);
-    expect(numbers).toEqual(['1,500', '1,000', '--Data not available yet', '5', '40', '5']);
+    expect(numbers).toEqual(['1,500', '1,000', '5', '40', '5']);
+    const labels = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h4'), node => node.textContent);
+    expect(labels).not.toContain('Total Engagements');
   });
 
   it('shows the Total Engagements number once a course row has it', () => {

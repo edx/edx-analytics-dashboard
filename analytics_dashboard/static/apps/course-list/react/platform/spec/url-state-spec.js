@@ -450,6 +450,33 @@ describe('the course list in the address of the page', () => {
       expect(win.location.hash).not.toContain('abc');
     });
 
+    it('ignores the Sales Model and Funding Model of the address while no row has their counts', () => {
+      store.dispatch(coursesLoaded({
+        rows: [{
+          course_id: 'c-1', catalog_course_title: 'A', b2b_count: null, alacarte_count: null,
+        }],
+        programs: [],
+      }));
+      start('#?sales=b2b&funding=alacarte&availability=Current');
+
+      expect(store.getState().query.filters).toEqual({ availability: ['Current'] });
+      settle();
+      expect(win.location.hash).not.toContain('sales=');
+      expect(win.location.hash).not.toContain('funding=');
+    });
+
+    it('restores the Sales Model and Funding Model of the address when the rows have their counts', () => {
+      store.dispatch(coursesLoaded({
+        rows: [{
+          course_id: 'c-1', catalog_course_title: 'A', b2b_count: 3, b2c_count: 0, alacarte_count: 2,
+        }],
+        programs: [],
+      }));
+      start('#?sales=b2b&funding=alacarte');
+
+      expect(store.getState().query.filters).toEqual({ sales: ['b2b'], funding: ['alacarte'] });
+    });
+
     it('restores a sort by a pending column that has data', () => {
       store.dispatch(coursesLoaded({
         rows: [{ course_id: 'c-1', catalog_course_title: 'A', b2b_count: 3 }], programs: [],

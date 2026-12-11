@@ -66,16 +66,16 @@ describe('startReactPage', () => {
 
     const texts = selector => Array.prototype.map.call(root.querySelectorAll(selector), node => node.textContent);
     // expected_summary is what the server's CourseSummariesPresenter computes for the same rows (checked by the
-    // Python presenter test), shown as the card formats it. The API sends no total_engagements yet: "--".
+    // Python presenter test), shown as the card formats it. The rows have no total_engagements, so that card is left
+    // out rather than showing "--".
     const summary = fixture.expected_summary;
     const shown = value => formatSummaryNumber(value).display;
     expect(texts('.insights-summary-label')).toEqual([
-      'Total Enrollment', 'Current Enrollment', 'Total Engagements', 'Change in Last Week', 'Verified Enrollment',
-      "Master's Enrollment",
+      'Total Enrollment', 'Current Enrollment', 'Change in Last Week', 'Verified Enrollment', "Master's Enrollment",
     ]);
     expect(texts('.insights-summary-number')).toEqual([
-      shown(summary.total_enrollment), shown(summary.current_enrollment), '--Data not available yet',
-      shown(summary.enrollment_change_7_days), shown(summary.verified_enrollment), shown(summary.masters_enrollment),
+      shown(summary.total_enrollment), shown(summary.current_enrollment), shown(summary.enrollment_change_7_days),
+      shown(summary.verified_enrollment), shown(summary.masters_enrollment),
     ]);
     expect(rum.addError).not.toHaveBeenCalled();
   });
@@ -231,6 +231,66 @@ describe('startReactPage', () => {
       expect(root.querySelector('#timeframe-toggle')).toBeNull();
       expect(server.requests.length).toBe(0);
       expect(titles().length).toBe(fixture.rows.length);
+    });
+  });
+
+  describe('Sales Model and Funding Model', () => {
+    const SEGMENT_HASH = '#?sales=b2b&funding=alacarte';
+    const texts = selector => Array.prototype.map.call(root.querySelectorAll(selector), node => node.textContent);
+    const toggleLabels = () => texts('.dropdown-toggle');
+    const headers = () => texts('thead th');
+    const courseTitles = () => texts('.insights-course-title');
+    const csvLink = () => root.querySelector('.insights-results-actions a').getAttribute('href');
+    const startAt = (hash, rows) => {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+      start(modelWith({
+        course_list_json: rows, enable_course_filters: true, course_list_download_url: '/courses/csv/course_list/',
+      }));
+    };
+    // The fixture's rows with the counts the API sends from Snowflake.
+    const COUNTS = [
+      {
+        b2b_count: 10, b2c_count: 0, subscription_count: 0, alacarte_count: 10, total_engagements: 80,
+      },
+      {
+        b2b_count: 0, b2c_count: 5, subscription_count: 5, alacarte_count: 0, total_engagements: 20,
+      },
+      {
+        b2b_count: 0, b2c_count: 0, subscription_count: 0, alacarte_count: 0, total_engagements: 0,
+      },
+      {
+        b2b_count: 3, b2c_count: 4, subscription_count: 7, alacarte_count: 0, total_engagements: 5,
+      },
+    ];
+    const rowsWithCounts = () => fixture.rows.map((row, index) => ({ ...row, ...COUNTS[index] }));
+
+    it('are not offered without their data, and the address\'s values of them are ignored', () => {
+      startAt(SEGMENT_HASH, fixture.rows);
+
+      expect(toggleLabels().join('|')).not.toMatch(/Sales Model|Funding Model/);
+      expect(headers().join('|')).not.toMatch(/Sales Model|Funding Model|B2B Enrollment|Subscription Enrollment/);
+      expect(texts('.insights-summary-label')).not.toContain('Total Engagements');
+      expect(root.querySelector('.insights-applied-filters')).toBeNull();
+      expect(courseTitles().length).toBe(4);
+      expect(root.textContent).toContain('Course runs: 4');
+      expect(csvLink()).not.toMatch(/sales=|funding=/);
+    });
+
+    it('filter the table, the cards, the count and the file once the rows have their data', () => {
+      startAt(SEGMENT_HASH, rowsWithCounts());
+
+      expect(toggleLabels().join('|')).toMatch(/Sales Model.*Funding Model/);
+      expect(headers().join('|')).toMatch(/B2B Enrollment.*Subscription Enrollment/);
+      expect(texts('.insights-applied-filters .insights-applied-filter'))
+        .toEqual(['Sales Model: B2B', 'Funding Model: À la carte']);
+      // Only Algebra I has B2B and à la carte learners.
+      expect(courseTitles()).toEqual(['Algebra I']);
+      expect(root.textContent).toContain('Course runs: 1');
+      const engagements = texts('.insights-summary-label').indexOf('Total Engagements');
+      expect(engagements).not.toBe(-1);
+      expect(texts('.insights-summary-number')[engagements]).toBe('80');
+      expect(csvLink()).toContain('sales=b2b');
+      expect(csvLink()).toContain('funding=alacarte');
     });
   });
 
