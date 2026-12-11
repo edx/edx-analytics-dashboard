@@ -218,6 +218,20 @@ describe('CourseListPage', () => {
       expect(totalEnrollment()).toBe('3');
     });
 
+    it('moves focus to the heading of the section whose Try again was clicked, as the button goes away', () => {
+      const buttons = element.querySelectorAll('.insights-error-retry');
+      act(() => buttons[1].click());
+
+      expect(document.activeElement).toBe(document.getElementById('courses-heading'));
+      expect(element.querySelector('.insights-error-retry')).toBeNull();
+    });
+
+    it('moves focus to the Performance summary heading after its own Try again', () => {
+      act(() => element.querySelector('.insights-error-retry').click());
+
+      expect(document.activeElement).toBe(document.getElementById('performance-summary-heading'));
+    });
+
     it('shows the error state again when the retry fails too', () => {
       act(() => element.querySelector('.insights-error-retry').click());
       fail(1);

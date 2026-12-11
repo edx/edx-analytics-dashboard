@@ -437,7 +437,8 @@ numbers come from daily data that only the server has, so the page data's rows a
 `platform/course-rows-for-range.js` fetches the rows of any other range from `course_list_rows_url` (the server's
 `CourseIndexJSON`, with the address's `timeframe`, `from` and `to`), putting the courses in `loading` meanwhile; the
 table, cards and filters follow the stored rows. When that request fails, the error state's Try again button
-(`coursesRetried`) asks for the same range again; another range or All Time also clears the error. Custom needs both dates (with one, it is All Time). With a range,
+(`coursesRetried`) asks for the same range again, and focus moves to the heading of its section (the button goes
+away); another range or All Time also clears the error. Custom needs both dates (with one, it is All Time). With a range,
 Total Enrollment is the enrollments made in it, and the current, Verified and Master's counts are those of its last
 day; the columns whose data has no daily version yet are "--". Timeframe is shown with the filters, when the page
 data has `course_list_rows_url`.
