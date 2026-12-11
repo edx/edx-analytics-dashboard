@@ -546,15 +546,51 @@ class CourseSummariesPresenterTests(TestCase):
         self.assertEqual(api.call_count, 2)
 
     @override_settings(COURSE_SUMMARIES_API_TIMEOUT=30)
-    def test_full_list_keeps_cache_key_and_timeout(self):
-        """ The full list keeps its shared cache key and the client's own timeout. """
+    def test_full_list_keeps_cache_key_and_uses_summaries_timeout(self):
+        """
+        The full list keeps its shared cache key and uses COURSE_SUMMARIES_API_TIMEOUT, then the client's timeout is
+        restored.
+        """
         cache.clear()
         client = Client('base_url', timeout=10)
         timeouts = []
         with mock.patch(SUMMARIES_API, self.mock_summaries_api(client, timeouts)):
             CourseSummariesPresenter(client).get_course_summaries()
-        self.assertEqual(timeouts, [10])
+        self.assertEqual(timeouts, [30])
+        self.assertEqual(client.timeout, 10)
         self.assertIsNotNone(get_source_aware_cache(CourseSummariesPresenter.CACHE_KEY, client))
+
+    @override_settings(COURSE_SUMMARIES_API_TIMEOUT=30, COURSE_SUMMARIES_IDS_CUTOFF=1)
+    def test_over_cutoff_uses_summaries_timeout(self):
+        """ A user with more courses than the cutoff gets the full list, with COURSE_SUMMARIES_API_TIMEOUT. """
+        cache.clear()
+        client = Client('base_url', timeout=10)
+        timeouts = []
+        with mock.patch(SUMMARIES_API, self.mock_summaries_api(client, timeouts)):
+            CourseSummariesPresenter(client).get_course_summaries(
+                [CourseSamples.DEMO_COURSE_ID, CourseSamples.DEPRECATED_DEMO_COURSE_ID],
+            )
+        self.assertEqual(timeouts, [30])
+        self.assertEqual(client.timeout, 10)
+        cache.clear()
+
+    @override_settings(COURSE_SUMMARIES_API_TIMEOUT=30)
+    def test_full_list_date_range_uses_summaries_timeout(self):
+        """ A date range for all courses, the Timeframe of global staff, uses COURSE_SUMMARIES_API_TIMEOUT. """
+        cache.clear()
+        client = Client('base_url', timeout=10)
+        timeouts = []
+
+        def record_timeout(**_kwargs):
+            timeouts.append(client.timeout)
+            return []
+
+        do_request = mock.Mock(side_effect=record_timeout)
+        with mock.patch('analyticsclient.course_summaries.CourseSummaries.do_request', do_request):
+            CourseSummariesPresenter(client).get_course_summaries(date_range={'last_days': 30})
+        self.assertEqual(timeouts, [30])
+        self.assertEqual(client.timeout, 10)
+        cache.clear()
 
     @override_settings(COURSE_SUMMARIES_API_TIMEOUT=30)
     def test_course_set_timeout(self):
