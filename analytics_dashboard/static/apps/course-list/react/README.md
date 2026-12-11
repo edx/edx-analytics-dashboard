@@ -211,6 +211,7 @@ these rules:
 | The React chunk or the page model fails to load, or `startReactPage` throws | The spinner is replaced by Insights' error alert, "We are unable to load this page." (`react-loader.js`, `showLoadError`) |
 | The server sent no course data (no list, or an empty one) | The legacy "No course data is currently available for your course." message in the results |
 | The course data is malformed | The summary and the results show the error state (neither shows a made-up number) |
+| The rows of a Timeframe range fail to load (an error status, a timeout, a dropped connection, or an answer that isn't a list of rows) | The summary and the results show the error state with a **Try again** button, which asks for the same range again. Choosing All Time or another range also clears it. The filter bar keeps working |
 | The server sent no label or tooltip for a summary card (a missing `summary_text` entry or a wrong `textKey`) | The whole summary section shows the error state, so a missing card text is noticed at once |
 | The page layout throws while rendering | The error alert replaces the page (the layout has its own `SectionBoundary`) |
 | A section throws while rendering | That section shows the same error alert (`ErrorState`: "We are unable to load this section."); the other sections keep working |
@@ -219,6 +220,8 @@ these rules:
 - Each section of `CourseListPage` is wrapped in a `SectionBoundary`. When a section can't render correct output,
   for example because no valid data has been loaded, it **throws** an `Error` with a fixed message that contains
   no data (`ResultsSection` does this). The boundary shows `ErrorState`, and `onSectionError` reports it.
+- A section's boundary is reset when the status of the course data changes (`resetKey`), so a section that failed
+  because of its data renders again once other data comes (another Timeframe, All Time again, or Try again).
 - Errors use Insights' existing error alert (`alert alert-error`, as in `templates/section_error.html`), not a new
   design. Never render the text of an error. Never call `console.error` directly; use the monitoring adapter.
 
@@ -433,7 +436,9 @@ or 60 days, Custom with From and To) is kept in the `query` slice and the addres
 numbers come from daily data that only the server has, so the page data's rows are All Time's, and
 `platform/course-rows-for-range.js` fetches the rows of any other range from `course_list_rows_url` (the server's
 `CourseIndexJSON`, with the address's `timeframe`, `from` and `to`), putting the courses in `loading` meanwhile; the
-table, cards and filters follow the stored rows. Custom needs both dates (with one, it is All Time). With a range,
+table, cards and filters follow the stored rows. When that request fails, the error state's Try again button
+(`coursesRetried`) asks for the same range again, and focus moves to the heading of its section (the button goes
+away); another range or All Time also clears the error. Custom needs both dates (with one, it is All Time). With a range,
 Total Enrollment is the enrollments made in it, and the current, Verified and Master's counts are those of its last
 day; the columns whose data has no daily version yet are "--". Timeframe is shown with the filters, when the page
 data has `course_list_rows_url`.

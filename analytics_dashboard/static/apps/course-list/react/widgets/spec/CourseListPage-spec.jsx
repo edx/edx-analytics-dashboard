@@ -1,12 +1,16 @@
+import $ from 'jquery';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 
+import { resetMonitoringForTests } from 'components/react/monitoring';
 import ParagonProvider from 'components/react/paragon/ParagonProvider';
 import ignoreExpectedErrors from 'components/react/spec/ignore-expected-errors';
+import connectRangeRowsToStore from 'course-list/react/platform/course-rows-for-range';
 import {
   coursesFailed, coursesLoaded, coursesUnavailable,
 } from 'course-list/react/state/courses-slice';
+import { searchChanged, timeframeChanged } from 'course-list/react/state/query-slice';
 import createCourseListStore from 'course-list/react/state/store';
 import { summaryTextLoaded } from 'course-list/react/state/summary-slice';
 import CourseListPage from 'course-list/react/widgets/CourseListPage';
@@ -135,5 +139,105 @@ describe('CourseListPage', () => {
     });
 
     expect(element.querySelectorAll('.alert-error').length).toBe(2);
+  });
+
+  it('has no Try again button when the page\'s own data is malformed', () => {
+    dispatch(coursesFailed());
+    render();
+
+    expect(element.querySelector('.insights-error-retry')).toBeNull();
+    expect(element.querySelector('.alert-copy-with-title').textContent).toBe('Reload the page to try again.');
+  });
+
+  describe('when the rows of a Timeframe range fail to load', () => {
+    const ALL_TIME_ROWS = [{ course_id: 'all-time', catalog_course_title: 'All time', cumulative_count: 5 }];
+    const RANGE_ROWS = [{ course_id: 'range', catalog_course_title: 'Range', cumulative_count: 3 }];
+    let requests;
+
+    const choose = range => dispatch(timeframeChanged({ range }));
+    const answer = (index, rows) => act(() => { requests[index].deferred.resolve({ course_list_json: rows }); });
+    const fail = index => act(() => { requests[index].deferred.reject({ status: 503 }); });
+    const errors = () => element.querySelectorAll('.alert-error');
+    const totalEnrollment = () => element.querySelector('.insights-summary-number').textContent;
+
+    beforeEach(() => {
+      resetMonitoringForTests();
+      requests = [];
+      const ajax = jasmine.createSpy('ajax').and.callFake(() => {
+        const deferred = $.Deferred();
+        requests.push({ deferred });
+        return deferred.promise();
+      });
+      const showPageRows = () => store.dispatch(coursesLoaded({ rows: ALL_TIME_ROWS, programs: [] }));
+      showPageRows();
+      connectRangeRowsToStore(store, { rowsUrl: '/courses/json/course_list/', showPageRows, ajax });
+      render();
+      choose('7d');
+      fail(0);
+    });
+
+    it('shows the error state with Try again in the summary and the results, and keeps the filter bar working', () => {
+      expect(errors().length).toBe(2);
+      expect(element.querySelectorAll('.insights-error-retry').length).toBe(2);
+
+      const search = element.querySelector('input[type="search"]');
+      expect(search).not.toBeNull();
+      dispatch(searchChanged('range'));
+      expect(store.getState().query.search).toBe('range');
+      expect(element.querySelector('input[type="search"]').value).toBe('range');
+    });
+
+    it('loads the courses and the summary cards again on All Time', () => {
+      choose('all');
+
+      expect(errors().length).toBe(0);
+      expect(totalEnrollment()).toBe('5');
+      expect(element.textContent).toContain('Course runs: 1');
+    });
+
+    it('loads another range', () => {
+      choose('30d');
+
+      expect(errors().length).toBe(0);
+      expect(element.querySelector('.insights-loading-state')).not.toBeNull();
+
+      answer(1, RANGE_ROWS);
+
+      expect(errors().length).toBe(0);
+      expect(totalEnrollment()).toBe('3');
+      expect(element.textContent).toContain('Course runs: 1');
+    });
+
+    it('asks again for the failed range when Try again is clicked, and shows its data', () => {
+      act(() => element.querySelector('.insights-error-retry').click());
+
+      expect(requests.length).toBe(2);
+      expect(errors().length).toBe(0);
+
+      answer(1, RANGE_ROWS);
+
+      expect(totalEnrollment()).toBe('3');
+    });
+
+    it('moves focus to the heading of the section whose Try again was clicked, as the button goes away', () => {
+      const buttons = element.querySelectorAll('.insights-error-retry');
+      act(() => buttons[1].click());
+
+      expect(document.activeElement).toBe(document.getElementById('courses-heading'));
+      expect(element.querySelector('.insights-error-retry')).toBeNull();
+    });
+
+    it('moves focus to the Performance summary heading after its own Try again', () => {
+      act(() => element.querySelector('.insights-error-retry').click());
+
+      expect(document.activeElement).toBe(document.getElementById('performance-summary-heading'));
+    });
+
+    it('shows the error state again when the retry fails too', () => {
+      act(() => element.querySelector('.insights-error-retry').click());
+      fail(1);
+
+      expect(errors().length).toBe(2);
+    });
   });
 });

@@ -58,6 +58,20 @@ describe('status components', () => {
       expect(alert.querySelector('.alert-icon.fa-warning')).not.toBeNull();
       expect(alert.querySelector('.alert-title').textContent).toBe('We are unable to load this section.');
       expect(alert.querySelector('.alert-copy-with-title').textContent).toBe('Reload the page to try again.');
+      expect(alert.querySelector('button')).toBeNull();
+    });
+
+    it('has a Try again button that calls onRetry, when given', () => {
+      const onRetry = jasmine.createSpy('onRetry');
+      render(<ErrorState onRetry={onRetry} />);
+
+      const button = element.querySelector('.alert-error button.insights-error-retry');
+      expect(button.textContent).toBe('Try again');
+      expect(element.querySelector('.alert-copy-with-title').textContent).toBe('Try again or reload the page.');
+
+      act(() => button.click());
+
+      expect(onRetry).toHaveBeenCalledTimes(1);
     });
   });
 });
