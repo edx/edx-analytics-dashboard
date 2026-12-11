@@ -51,7 +51,9 @@ export default function ResultsSection({
     [available],
   );
   const shownIds = useMemo(() => columns.filter(column => !column.alwaysVisible).map(column => column.id), [columns]);
-  const { search, filters, sort } = useSelector(selectQuery);
+  const {
+    search, timeframe, filters, sort,
+  } = useSelector(selectQuery);
   const page = useSelector(selectCurrentPage);
   const pageCount = useSelector(selectPageCount);
   const urlInvalid = useSelector(selectUrlInvalid);
@@ -98,10 +100,13 @@ export default function ResultsSection({
     hidden.forEach(id => onColumnsChange(id, false));
   };
 
-  // The file has what the table shows: the courses that match the search and the filters, and the columns shown.
+  // The file has what the table shows: the courses that match the search and the filters, the numbers of the
+  // Timeframe, and the columns shown.
   const csvUrl = useMemo(
-    () => (downloadUrl ? buildCsvUrl(downloadUrl, { query: { search, filters }, filtersEnabled, columns: shownIds }) : ''),
-    [downloadUrl, search, filters, filtersEnabled, shownIds],
+    () => (downloadUrl ? buildCsvUrl(downloadUrl, {
+      query: { search, timeframe, filters }, filtersEnabled, columns: shownIds,
+    }) : ''),
+    [downloadUrl, search, timeframe, filters, filtersEnabled, shownIds],
   );
   const downloadButton = csvUrl ? <DownloadCsvButton url={csvUrl} onClick={onDownload} /> : null;
   // While there are no results to show, the Download CSV link stays, on its own in the toolbar.
