@@ -34,8 +34,10 @@ const reportFailure = failureType => reportWidgetFailure({
  * filters read the stored rows, so they follow.
  *
  * While the rows load, the courses are 'loading'. An answer to a range the user has since left is ignored. A failed
- * request, or an answer that isn't a list of rows, shows the error message and is reported; an empty list is the "no
- * course data" message, as on the page. Back on All Time, the page's own rows are shown again (`showPageRows`).
+ * request, or an answer that isn't a list of rows, shows the error message and is reported; its Try again button
+ * (coursesRetried) asks for the same range again, and choosing another range or All Time also clears the error. An
+ * empty list is the "no course data" message, as on the page. Back on All Time, the page's own rows are shown again
+ * (`showPageRows`).
  * A timeframe in the page's address when this starts is fetched at once.
  *
  * @param {Object} store - The course list store.
@@ -48,11 +50,21 @@ export default function connectRangeRowsToStore(store, { rowsUrl, showPageRows, 
   // be told apart.
   let shownQuery = '';
   let requestNumber = 0;
+  // The query whose request failed, until another request starts: the Try again button (coursesRetried) asks for it
+  // again.
+  let failedQuery = null;
+
+  const fail = (query, failureType) => {
+    failedQuery = query;
+    reportFailure(failureType);
+    store.dispatch(coursesFailed());
+  };
 
   const load = (query) => {
     requestNumber += 1;
     const number = requestNumber;
     shownQuery = query;
+    failedQuery = null;
     if (!query) {
       showPageRows();
       return;
@@ -67,8 +79,7 @@ export default function connectRangeRowsToStore(store, { rowsUrl, showPageRows, 
       }
       const rawRows = data && data.course_list_json;
       if (!Array.isArray(rawRows)) {
-        reportFailure('invalid_update');
-        store.dispatch(coursesFailed());
+        fail(query, 'invalid_update');
         return;
       }
       if (!rawRows.length) {
@@ -85,14 +96,16 @@ export default function connectRangeRowsToStore(store, { rowsUrl, showPageRows, 
       if (number !== requestNumber) {
         return;
       }
-      reportFailure('fetch_error');
-      store.dispatch(coursesFailed());
+      fail(query, 'fetch_error');
     });
   };
 
   const onStoreChange = () => {
-    const query = rangeQuery(store.getState().query.timeframe);
-    if (query !== shownQuery) {
+    const { query: { timeframe }, courses: { status } } = store.getState();
+    const query = rangeQuery(timeframe);
+    // After a failure the courses are 'error'; 'loading' again for the same range means Try again was clicked.
+    const retried = query === failedQuery && status === 'loading';
+    if (query !== shownQuery || retried) {
       load(query);
     }
   };

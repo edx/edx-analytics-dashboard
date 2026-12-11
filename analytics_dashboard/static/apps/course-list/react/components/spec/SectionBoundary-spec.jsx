@@ -65,6 +65,28 @@ describe('SectionBoundary', () => {
     expect(element.querySelector('.fallback')).not.toBeNull();
   });
 
+  it('stays on the fallback while its resetKey is the same', () => {
+    render(<SectionBoundary name="section" fallback={Fallback} resetKey="error"><Broken /></SectionBoundary>);
+    render(<SectionBoundary name="section" fallback={Fallback} resetKey="error"><Fine /></SectionBoundary>);
+
+    expect(element.querySelector('.fallback')).not.toBeNull();
+    expect(element.querySelector('.fine')).toBeNull();
+  });
+
+  it('renders its children again when its resetKey changes, and fails again if they still throw', () => {
+    const onError = jasmine.createSpy('onError');
+    render(<SectionBoundary name="section" fallback={Fallback} onError={onError} resetKey="error"><Broken /></SectionBoundary>);
+    render(<SectionBoundary name="section" fallback={Fallback} onError={onError} resetKey="ready"><Fine /></SectionBoundary>);
+
+    expect(element.querySelector('.fine')).not.toBeNull();
+    expect(element.querySelector('.fallback')).toBeNull();
+
+    render(<SectionBoundary name="section" fallback={Fallback} onError={onError} resetKey="error"><Broken /></SectionBoundary>);
+
+    expect(element.querySelector('.fallback')).not.toBeNull();
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves its siblings working when it fails', () => {
     render(
       <>

@@ -1,5 +1,6 @@
 import reducer, {
-  acceptValidRows, coursesFailed, coursesLoaded, coursesLoading, coursesUnavailable, initialState, selectStatus,
+  acceptValidRows, coursesFailed, coursesLoaded, coursesLoading, coursesRetried, coursesUnavailable, initialState,
+  selectStatus,
 } from 'course-list/react/state/courses-slice';
 
 describe('courses slice', () => {
@@ -30,6 +31,18 @@ describe('courses slice', () => {
 
   it('becomes an error, keeping what it has', () => {
     expect(reducer(undefined, coursesFailed()).status).toBe('error');
+  });
+
+  it('loads again after an error when the user tries again, keeping what it has', () => {
+    const state = reducer(reducer(undefined, coursesLoaded({ rows: [{ course_id: 'a' }], programs: [] })), coursesFailed());
+
+    expect(reducer(state, coursesRetried())).toEqual({ rows: [{ course_id: 'a' }], programs: [], status: 'loading' });
+  });
+
+  it('ignores a retry when there is no error', () => {
+    const state = reducer(undefined, coursesLoaded({ rows: [], programs: [] }));
+
+    expect(reducer(state, coursesRetried())).toBe(state);
   });
 
   it('selects its status from the store state', () => {

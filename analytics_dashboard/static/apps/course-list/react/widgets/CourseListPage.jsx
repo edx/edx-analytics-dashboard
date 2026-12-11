@@ -1,18 +1,32 @@
 import PropTypes from 'prop-types';
+import { useDispatch, useSelector } from 'react-redux';
 
 import SectionBoundary from 'course-list/react/components/SectionBoundary';
 import ErrorState from 'course-list/react/components/status/ErrorState';
+import { isRange } from 'course-list/react/platform/course-rows-for-range';
+import { coursesRetried, selectStatus } from 'course-list/react/state/courses-slice';
 import ControlsSection from 'course-list/react/widgets/ControlsSection';
 import ResultsSection from 'course-list/react/widgets/ResultsSection';
 import SummarySection from 'course-list/react/widgets/SummarySection';
 
+// The error state of a section. When the rows of a Timeframe range failed to load, it can ask for them again.
+function SectionErrorState() {
+  const dispatch = useDispatch();
+  const rangeFailed = useSelector(state => state.courses.status === 'error' && isRange(state.query.timeframe));
+  return <ErrorState onRetry={rangeFailed ? () => dispatch(coursesRetried()) : undefined} />;
+}
+
 // The layout: the Performance summary and the Courses sections. Each section is wrapped in its own boundary, so
-// one that fails shows an error state while the others keep working.
+// one that fails shows an error state while the others keep working. A boundary is reset when the status of the
+// course data changes (another Timeframe, All Time again, or Try again), so a section recovers with its data.
 function PageLayout({
   onSectionError, onTooltipShown, controls, results,
 }) {
+  const status = useSelector(selectStatus);
   const guard = (name, section) => (
-    <SectionBoundary name={name} fallback={ErrorState} onError={onSectionError}>{section}</SectionBoundary>
+    <SectionBoundary name={name} fallback={SectionErrorState} onError={onSectionError} resetKey={status}>
+      {section}
+    </SectionBoundary>
   );
 
   return (

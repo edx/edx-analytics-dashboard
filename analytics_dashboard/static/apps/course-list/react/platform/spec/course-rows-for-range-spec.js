@@ -2,8 +2,8 @@ import $ from 'jquery';
 
 import { resetMonitoringForTests } from 'components/react/monitoring';
 import connectRangeRowsToStore, { isRange, rangeQuery } from 'course-list/react/platform/course-rows-for-range';
-import { coursesLoaded } from 'course-list/react/state/courses-slice';
-import { timeframeChanged } from 'course-list/react/state/query-slice';
+import { coursesLoaded, coursesRetried } from 'course-list/react/state/courses-slice';
+import { searchChanged, timeframeChanged } from 'course-list/react/state/query-slice';
 import createCourseListStore from 'course-list/react/state/store';
 
 const fixture = require('course-list/react/spec/fixtures/course-list-rows.json');
@@ -169,6 +169,76 @@ describe('course rows for the Timeframe', () => {
     expect(reportedContext()['insights.react.widget']).toBe('course-list');
     expect(reportedContext()['insights.react.failure_type']).toBe('fetch_error');
     expect(reportedContext()['insights.react.recovery']).toBe('error_state');
+  });
+
+  describe('after a failure', () => {
+    beforeEach(() => {
+      connect();
+      choose({ range: '7d' });
+      fail(0);
+    });
+
+    it('shows the page\'s own rows again on All Time', () => {
+      choose({ range: 'all' });
+
+      expect(showPageRows).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches another range', () => {
+      choose({ range: '30d' });
+      answer(1, { course_list_json: fixture.rows });
+
+      expect(requests[1].options.url).toBe(`${ROWS_URL}?timeframe=30d`);
+      expect(courses().status).toBe('ready');
+    });
+
+    it('asks again for the same range when the user tries again', () => {
+      store.dispatch(coursesRetried());
+
+      expect(ajax).toHaveBeenCalledTimes(2);
+      expect(requests[1].options.url).toBe(`${ROWS_URL}?timeframe=7d`);
+      expect(courses().status).toBe('loading');
+
+      answer(1, { course_list_json: fixture.rows });
+
+      expect(courses().status).toBe('ready');
+      expect(courses().rows.length).toBe(fixture.rows.length);
+    });
+
+    it('asks again for the failed range after leaving it and coming back', () => {
+      choose({ range: 'all' });
+      choose({ range: '7d' });
+
+      expect(requests[1].options.url).toBe(`${ROWS_URL}?timeframe=7d`);
+    });
+
+    it('does not ask again on another change, such as a search', () => {
+      store.dispatch(searchChanged('x'));
+
+      expect(ajax).toHaveBeenCalledTimes(1);
+      expect(courses().status).toBe('error');
+    });
+
+    it('can fail again after a retry, and be retried once more', () => {
+      store.dispatch(coursesRetried());
+      fail(1);
+
+      expect(courses().status).toBe('error');
+
+      store.dispatch(coursesRetried());
+
+      expect(ajax).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it('does not ask for a range on a retry when nothing failed', () => {
+    connect();
+    choose({ range: '7d' });
+    answer(0, { course_list_json: fixture.rows });
+    store.dispatch(coursesRetried());
+
+    expect(ajax).toHaveBeenCalledTimes(1);
+    expect(courses().status).toBe('ready');
   });
 
   it('ignores a failure of a range the user has left', () => {
