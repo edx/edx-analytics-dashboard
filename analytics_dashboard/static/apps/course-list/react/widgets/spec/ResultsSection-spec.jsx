@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import ParagonProvider from 'components/react/paragon/ParagonProvider';
 import { normalizeCourseRows } from 'course-list/react/platform/course-rows';
 import { coursesLoaded, coursesUnavailable } from 'course-list/react/state/courses-slice';
-import { filterChanged, searchChanged } from 'course-list/react/state/query-slice';
+import { filterChanged, searchChanged, timeframeChanged } from 'course-list/react/state/query-slice';
 import createCourseListStore from 'course-list/react/state/store';
 import { viewRestored } from 'course-list/react/state/view-slice';
 import ResultsSection from 'course-list/react/widgets/ResultsSection';
@@ -172,6 +172,30 @@ describe('ResultsSection', () => {
       });
     });
 
+    it('follows a Timeframe range, so the file has its numbers', () => {
+      render();
+      dispatch(timeframeChanged({ range: '30d' }));
+
+      expect(csvParams()).toEqual({ filtered: 'true', timeframe: '30d', cols: DEFAULT_COLUMNS });
+    });
+
+    it('follows a Custom Timeframe with its dates', () => {
+      render();
+      dispatch(timeframeChanged({ range: 'custom', from: '2026-10-01', to: '2026-10-31' }));
+
+      expect(csvParams()).toEqual({
+        filtered: 'true', timeframe: 'custom', from: '2026-10-01', to: '2026-10-31', cols: DEFAULT_COLUMNS,
+      });
+    });
+
+    it('has no timeframe back on All Time', () => {
+      render();
+      dispatch(timeframeChanged({ range: '7d' }));
+      dispatch(timeframeChanged({ range: 'all' }));
+
+      expect(csvParams()).toEqual({ filtered: 'true', cols: DEFAULT_COLUMNS });
+    });
+
     it('follows the Columns menu', () => {
       render();
       act(() => element.querySelector('#columns-toggle').click());
@@ -184,12 +208,14 @@ describe('ResultsSection', () => {
       expect(csvParams().cols).toBe(DEFAULT_COLUMNS.replace('start_date,', ''));
     });
 
-    it('has no filters when the page offers none', () => {
+    it('has no filters and no timeframe when the page offers none', () => {
       props.filtersEnabled = false;
       render();
       dispatch(filterChanged({ id: 'availability', values: ['Archived'] }));
+      dispatch(timeframeChanged({ range: '30d' }));
 
       expect(csvParams().availability).toBeUndefined();
+      expect(csvParams().timeframe).toBeUndefined();
     });
   });
 

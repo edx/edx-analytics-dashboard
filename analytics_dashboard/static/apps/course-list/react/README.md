@@ -476,8 +476,8 @@ with a chip or with Clear sends the filter event with no values, as unticking it
 
 **Download CSV** has what the table shows: the course runs that match the search and the filters (all of them, not
 just the page on the screen) and only the columns shown in the Columns menu, Course Name always. `platform/csv-url.js`
-builds the link: `filtered=true`, the search, the filters and `cols`, with the address's own functions (`searchParams`,
-`filterParams` in `platform/url-state.js`). `CourseIndexCSV` filters with `CourseSummariesPresenter.filter_by_query`
+builds the link: `filtered=true`, the search, the Timeframe, the filters and `cols`, with the address's own functions
+(`searchParams`, `timeframeParams`, `filterParams` in `platform/url-state.js`). `CourseIndexCSV` filters with `CourseSummariesPresenter.filter_by_query`
 and picks the columns from its `column_fields`. The legacy page's link has no `filtered=true`, so its file is still the
 whole list. The file is in the server's order, not the table's sort, and has the numbers of the Timeframe (the
 link has its `timeframe`, `from` and `to`). The filters travel in the
