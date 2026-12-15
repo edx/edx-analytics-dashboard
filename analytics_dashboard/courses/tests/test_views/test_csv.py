@@ -1,5 +1,10 @@
+import csv
+import io
+import json
 import unittest.mock as mock
 import urllib
+from pathlib import Path
+
 from analyticsclient.exceptions import NotFoundError
 from analyticsclient.exceptions import TimeoutError as AnalyticsTimeoutError
 from ddt import data, ddt
@@ -13,6 +18,7 @@ from waffle.testutils import override_switch
 from analytics_dashboard.courses.tests.test_views import ViewTestMixin
 from analytics_dashboard.courses.tests.utils import (
     CourseSamples,
+    ProgramSamples,
     convert_list_of_dicts_to_csv,
     get_mock_api_course_activity,
     get_mock_api_enrollment_age_data,
@@ -24,6 +30,7 @@ from analytics_dashboard.courses.tests.utils import (
     get_mock_course_summaries_csv,
     get_mock_programs,
 )
+from analytics_dashboard.courses.views.course_summaries import CourseIndexCSV
 from analytics_dashboard.courses.waffle import LMS_GLOBAL_STAFF_ALL_COURSES_SWITCH
 
 
@@ -350,4 +357,270 @@ class CourseIndexCSVTests(ViewTestMixin, TestCase):
             response = self.client.get(self.path())
 
         self.assertEqual(response.status_code, 200)
-        summaries_presenter.assert_called_with(None)
+        summaries_presenter.assert_called_with(None, date_range=None)
+
+
+# The CSV fields of each column of the course list table, shared with the React page's tests.
+CSV_COLUMNS_FIXTURE = (
+    Path(__file__).resolve().parents[3]
+    / 'static' / 'apps' / 'course-list' / 'react' / 'spec' / 'fixtures' / 'csv-columns.json'
+)
+
+PRESENTER_SUMMARIES = (
+    'analytics_dashboard.courses.presenters.course_summaries.CourseSummariesPresenter.get_course_summaries'
+)
+
+
+class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
+    """ The CSV that the React course list page asks for with filtered=true: its search, filters and columns. """
+    viewname = 'courses:index_csv'
+
+    ALGEBRA = CourseSamples.DEMO_COURSE_ID
+    BIOLOGY = CourseSamples.DEPRECATED_DEMO_COURSE_ID
+    DRAWING = 'another/course/id'
+
+    def setUp(self):
+        self.programs_patch = mock.patch(
+            'analytics_dashboard.courses.presenters.programs.ProgramsPresenter.get_programs',
+            return_value=get_mock_programs(),
+        )
+        self.programs_patch.start()
+        super().setUp()
+
+    def tearDown(self):
+        self.programs_patch.stop()
+        super().tearDown()
+
+    def path(self, **kwargs):
+        return reverse(self.viewname)
+
+    def summaries(self):
+        """ Algebra (current, instructor-paced), Biology (archived) and Drawing (no availability). """
+        summaries = get_mock_course_summaries([self.ALGEBRA, self.BIOLOGY, self.DRAWING])
+        summaries[0].update(
+            catalog_course_title='Algebra I', catalog_course='Edx+Algebra', availability='Current',
+            pacing_type='instructor_paced', b2b_count=4,
+        )
+        summaries[1].update(
+            catalog_course_title='Biology', catalog_course='Edx+Biology', availability='Archived',
+            pacing_type='self_paced',
+        )
+        summaries[2].update(
+            catalog_course_title='drawing basics', catalog_course='', availability='', pacing_type='self_paced',
+        )
+        return summaries
+
+    def get_csv(self, params=None):
+        """ Returns the response and, when it is a CSV, its rows as dicts and its header. """
+        with mock.patch(PRESENTER_SUMMARIES, return_value=(self.summaries(), None)):
+            response = self.client.get(self.path(), params or {})
+        content = response.content.decode()
+        reader = csv.DictReader(io.StringIO(content))
+        return response, list(reader), reader.fieldnames
+
+    def course_ids(self, params):
+        return [row['course_id'] for row in self.get_csv(params)[1]]
+
+    @override_switch('enable_course_filters', active=True)
+    def test_parameters_are_ignored_without_filtered(self):
+        """ The legacy page's link has the same parameter names but not filtered=true: its file is the whole list. """
+        whole = self.get_csv()[0].content
+        ignored = self.get_csv({'text_search': 'zzz', 'availability': 'Archived', 'cols': 'count'})[0].content
+
+        self.assertEqual(ignored, whole)
+        self.assertIn(b'enrollment_modes.audit.count', ignored)
+
+    def presenter_date_range(self, params):
+        """ Requests the CSV and returns the date range that the presenter was asked for. """
+        with mock.patch(PRESENTER_SUMMARIES, return_value=(self.summaries(), None)) as presenter:
+            response = self.client.get(self.path(), params)
+        self.assertEqual(response.status_code, 200)
+        return presenter.call_args[1]['date_range']
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_follows_the_timeframe(self):
+        self.assertEqual(self.presenter_date_range({'filtered': 'true', 'timeframe': '60d'}), {'last_days': 60})
+        custom = {'filtered': 'true', 'timeframe': 'custom', 'from': '2026-10-21', 'to': '2026-10-24'}
+        self.assertEqual(self.presenter_date_range(custom), {'start_date': '2026-10-21', 'end_date': '2026-10-24'})
+        self.assertIsNone(self.presenter_date_range({'filtered': 'true'}))
+
+    @override_switch('enable_course_filters', active=True)
+    def test_the_timeframe_is_ignored_without_filtered(self):
+        """ The legacy download is always the whole list, as it is today. """
+        self.assertIsNone(self.presenter_date_range({'timeframe': '60d'}))
+
+    @override_switch('enable_course_filters', active=False)
+    def test_the_timeframe_is_ignored_without_the_filters_switch(self):
+        """ The page shows the Timeframe only with the filters switch on. """
+        self.assertIsNone(self.presenter_date_range({'filtered': 'true', 'timeframe': '60d'}))
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_without_parameters_is_the_whole_list(self):
+        self.assertEqual(
+            self.course_ids({'filtered': 'true'}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
+
+    @override_switch('enable_course_filters', active=True)
+    def test_the_search_and_the_filters_narrow_the_courses(self):
+        """ The rules themselves are checked with the cases shared with the page (the presenter test). """
+        self.assertEqual(self.course_ids({'filtered': 'true', 'text_search': 'algebra'}), [self.ALGEBRA])
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'availability': 'Current,Archived', 'pacing_type': 'self_paced'}),
+            [self.BIOLOGY],
+        )
+        self.assertEqual(self.course_ids({'filtered': 'true', 'courses': 'Edx+Biology', 'sales': 'b2b'}), [])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_a_long_list_of_values_is_not_cut(self):
+        """ Every selected value counts: the length of the URL is the only limit. """
+        values = ['x'] * 1000 + ['Edx+Biology']
+
+        self.assertEqual(self.course_ids({'filtered': 'true', 'courses': ','.join(values)}), [self.BIOLOGY])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_sales_and_funding_read_only_their_own_segments(self):
+        """
+        The mock summaries have a cumulative_count, but a value from the URL can't make the filter read it. They have no
+        subscription or a la carte counts, as for a date range, so Funding is not applied (Funding reading b2b_count is
+        checked in the presenter test).
+        """
+        self.assertEqual(self.course_ids({'filtered': 'true', 'sales': 'cumulative'}), [])
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'funding': 'b2b'}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filters_by_program(self):
+        """ Demo Program has Algebra; Demo Program2 has Biology; Demo Program4 has all three. """
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'program_ids': ProgramSamples.DEMO_PROGRAM_ID}),
+            [self.ALGEBRA],
+        )
+        self.assertEqual(
+            self.course_ids({
+                'filtered': 'true',
+                'program_ids': f'{ProgramSamples.DEMO_PROGRAM_ID},{ProgramSamples.DEMO_PROGRAM2_ID}',
+            }),
+            [self.ALGEBRA, self.BIOLOGY],
+        )
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'program_ids': ProgramSamples.DEMO_PROGRAM3_ID}),
+            [],
+        )
+
+    @override_switch('enable_course_filters', active=False)
+    def test_filters_are_ignored_when_the_filters_switch_is_off(self):
+        """ The page offers no filters then, but the search still applies. """
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'availability': 'Archived', 'courses': 'Edx+Biology'}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
+        self.assertEqual(self.course_ids({'filtered': 'true', 'text_search': 'biology'}), [self.BIOLOGY])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_unknown_parameters_and_empty_values_are_ignored(self):
+        self.assertEqual(
+            self.course_ids({'filtered': 'true', 'colour': 'red', 'availability': ',', 'pacing_type': ''}),
+            [self.ALGEBRA, self.BIOLOGY, self.DRAWING],
+        )
+
+    @override_switch('enable_course_filters', active=True)
+    def test_an_over_long_search_is_cut(self):
+        response, rows, _ = self.get_csv({'filtered': 'true', 'text_search': 'x' * 5000})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rows, [])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_cols_gives_only_the_columns_shown_with_course_name_first(self):
+        response, rows, header = self.get_csv({'filtered': 'true', 'cols': 'count,start_date'})
+
+        self.assertEqual(response.status_code, 200)
+        # The order of the table, whatever the order of cols; Course Name is the title and the course ID.
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'start_date', 'count'])
+        self.assertEqual(rows[0]['count'], '1590')
+
+    @override_switch('enable_course_filters', active=True)
+    def test_cols_always_has_course_name(self):
+        self.assertEqual(self.get_csv({'filtered': 'true', 'cols': ''})[2], ['catalog_course_title', 'course_id'])
+        self.assertEqual(
+            self.get_csv({'filtered': 'true', 'cols': 'catalog_course_title'})[2],
+            ['catalog_course_title', 'course_id'],
+        )
+
+    @override_switch('enable_course_filters', active=True)
+    def test_cols_ignores_unknown_ids_and_leaves_hidden_columns_out(self):
+        header = self.get_csv({'filtered': 'true', 'cols': 'count,enrollment_modes.audit.count,nonsense'})[2]
+
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'count'])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_cols_maps_the_verified_enrollment_and_program_columns(self):
+        _, rows, header = self.get_csv({'filtered': 'true', 'cols': 'verified_enrollment,program'})
+
+        self.assertEqual(header, [
+            'catalog_course_title', 'course_id', 'enrollment_modes.verified.count', 'program_titles', 'program_ids',
+        ])
+        self.assertEqual(rows[0]['enrollment_modes.verified.count'], '557')
+        self.assertEqual(rows[0]['program_titles'], 'Demo Program | Demo Program4')
+
+    @override_switch('enable_course_filters', active=True)
+    def test_a_selected_column_without_data_is_empty(self):
+        """ Sales Model and the other columns waiting for data are in the file, empty, as the table shows "--". """
+        _, rows, header = self.get_csv({'filtered': 'true', 'cols': 'sales_model,total_engagements'})
+
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'total_engagements', 'sales_model'])
+        self.assertEqual({row['sales_model'] for row in rows}, {''})
+        self.assertEqual({row['total_engagements'] for row in rows}, {''})
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_without_cols_has_every_column(self):
+        header = self.get_csv({'filtered': 'true', 'availability': 'Archived'})[2]
+
+        self.assertIn('enrollment_modes.audit.count', header)
+        self.assertIn('program_titles', header)
+
+    @override_switch('enable_course_filters', active=True)
+    def test_filtered_keeps_the_fields_of_the_react_columns(self):
+        """ Only the legacy page's download leaves out the React columns' fields; the React page's keeps them. """
+        original = self.summaries
+
+        def summaries():
+            rows = original()
+            for row in rows:
+                row.update(total_engagements=3, engagement_rate=0.5, sales_model='B2B', funding_model='Subscription')
+            return rows
+
+        with mock.patch.object(self, 'summaries', summaries):
+            filtered_header = self.get_csv({'filtered': 'true'})[2]
+            legacy_header = self.get_csv()[2]
+
+        for field in ('total_engagements', 'engagement_rate', 'sales_model', 'funding_model'):
+            self.assertIn(field, filtered_header)
+            self.assertNotIn(field, legacy_header)
+
+    @override_switch('enable_course_filters', active=True)
+    def test_no_course_left_gives_the_header_row_alone(self):
+        response, rows, header = self.get_csv({'filtered': 'true', 'text_search': 'zzz', 'cols': 'count'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rows, [])
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'count'])
+
+    @override_switch('enable_course_filters', active=True)
+    def test_no_course_data_at_all_is_still_a_404(self):
+        with mock.patch(PRESENTER_SUMMARIES, return_value=([], None)):
+            response = self.client.get(self.path(), {'filtered': 'true', 'cols': 'count'})
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_the_columns_are_the_ones_the_react_page_exports(self):
+        """ CourseIndexCSV.column_fields and the React page's csv-columns.json list the same columns and fields. """
+        expected = json.loads(CSV_COLUMNS_FIXTURE.read_text(encoding='utf-8'))
+
+        self.assertEqual(
+            [{'column': column, 'fields': fields} for column, fields in CourseIndexCSV.column_fields],
+            expected,
+        )

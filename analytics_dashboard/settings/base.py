@@ -443,8 +443,8 @@ MODULE_PREVIEW_URL = 'http://127.0.0.1:8000/xblock'
 # before giving up.  These values should be overridden in
 # configuration.
 ANALYTICS_API_DEFAULT_TIMEOUT = 10
-# Used instead of ANALYTICS_API_DEFAULT_TIMEOUT for the course summaries of a user's courses on the course list,
-# which can take longer than other Analytics API calls. None keeps ANALYTICS_API_DEFAULT_TIMEOUT.
+# Used instead of ANALYTICS_API_DEFAULT_TIMEOUT for the course summaries on the course list, both of a user's courses
+# and of all courses, which can take longer than other Analytics API calls. None keeps ANALYTICS_API_DEFAULT_TIMEOUT.
 COURSE_SUMMARIES_API_TIMEOUT = None
 LMS_DEFAULT_TIMEOUT = (3.05, 5)
 ########## END EXTERNAL SERVICE TIMEOUTS
