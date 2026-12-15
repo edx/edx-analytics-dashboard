@@ -4,8 +4,11 @@ import { Provider } from 'react-redux';
 
 import ParagonProvider from 'components/react/paragon/ParagonProvider';
 import { normalizeCourseRows } from 'course-list/react/platform/course-rows';
-import { coursesLoaded, coursesUnavailable } from 'course-list/react/state/courses-slice';
-import { filterChanged, searchChanged, timeframeChanged } from 'course-list/react/state/query-slice';
+import { SHOW_PENDING_COLUMNS } from 'course-list/react/registries/columns';
+import { coursesLoaded, coursesLoading, coursesUnavailable } from 'course-list/react/state/courses-slice';
+import {
+  filterChanged, searchChanged, sortChanged, timeframeChanged,
+} from 'course-list/react/state/query-slice';
 import createCourseListStore from 'course-list/react/state/store';
 import { viewRestored } from 'course-list/react/state/view-slice';
 import ResultsSection from 'course-list/react/widgets/ResultsSection';
@@ -350,6 +353,28 @@ describe('ResultsSection', () => {
       expect(headers()).not.toContain('Current Enrollment');
     });
 
+    it('goes back to the default sort when new rows no longer have the sorted column', () => {
+      render();
+      dispatch(sortChanged({ key: 'b2b_count', dir: 'desc' }));
+      expect(headers()).toContain('B2B Enrollment');
+
+      // The rows of a Timeframe range, without the Sales and Funding counts.
+      dispatch(coursesLoading());
+      expect(store.getState().query.sort).toEqual({ key: 'b2b_count', dir: 'desc' });
+      dispatch(coursesLoaded({ rows: normalizeCourseRows(fixture.rows, fixture.programs), programs: [] }));
+
+      if (SHOW_PENDING_COLUMNS) {
+        // The column stays (showing "--"), and so does the sort.
+        expect(store.getState().query.sort).toEqual({ key: 'b2b_count', dir: 'desc' });
+      } else {
+        expect(headers()).not.toContain('B2B Enrollment');
+        expect(store.getState().query.sort).toEqual({ key: 'catalog_course_title', dir: 'asc' });
+        expect(titles()).toEqual(['Algebra I', 'Biology', 'Chemistry', 'drawing basics']);
+        expect(element.querySelector('thead th').getAttribute('aria-sort')).toBe('ascending');
+      }
+      expect(props.onSort).not.toHaveBeenCalled();
+    });
+
     it('keeps the sort when another column is hidden', () => {
       render();
       const sortButton = Array.prototype.find.call(
@@ -367,7 +392,7 @@ describe('ResultsSection', () => {
   describe('states without results', () => {
     const toolbarLinks = () => element.querySelectorAll('.insights-results-actions a');
 
-    it('keeps Download CSV while the data is loading or unavailable', () => {
+    it('keeps Download CSV while the data is loading, and has none when there is no course data to download', () => {
       store = createCourseListStore();
       render();
       expect(element.querySelector('.insights-loading-state')).not.toBeNull();
@@ -376,7 +401,7 @@ describe('ResultsSection', () => {
       dispatch(coursesUnavailable());
       expect(element.querySelector('.insights-empty-state-message').textContent)
         .toBe('No course data is currently available for your course.');
-      expect(toolbarLinks().length).toBe(1);
+      expect(toolbarLinks().length).toBe(0);
     });
 
     it('has no toolbar in those states without a download URL', () => {

@@ -62,12 +62,13 @@ export default function ControlsSection({
   const query = useSelector(selectQuery);
   const { search, filters, timeframe } = query;
   const filterEntries = useSelector(state => selectFilters(state, pendingFiltersShown));
-  // Every filter, also one waiting for data that the bar doesn't show: a selection in it (from the address) still
-  // narrows the list, so it gets a chip that can remove it.
-  const allFilterEntries = useSelector(state => selectFilters(state, true));
+  // The filters that narrow the list: one waiting for data (Sales Model and Funding Model while no row has their
+  // counts, for example for a Timeframe range) is skipped by the list (state/selectors.js), so a selection in it gets
+  // no chip until the data comes.
+  const appliedFilterEntries = useSelector(state => selectFilters(state, false));
   // A filter is shown when it has options, or when something in it is still selected (so it can be unticked).
   const isShown = filter => filter.options.length || (filters[filter.id] || []).length;
-  const chips = filtersEnabled ? appliedFilterChips(query, allFilterEntries, timeframeEnabled) : [];
+  const chips = filtersEnabled ? appliedFilterChips(query, appliedFilterEntries, timeframeEnabled) : [];
 
   const removeChip = (id) => {
     if (id === 'timeframe') {
