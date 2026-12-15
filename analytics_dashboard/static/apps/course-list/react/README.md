@@ -435,13 +435,19 @@ selecting one matches no course run. **Timeframe** (`components/controls/Timefra
 or 60 days, Custom with From and To) is kept in the `query` slice and the address (`timeframe`, `from`, `to`). Its
 numbers come from daily data that only the server has, so the page data's rows are All Time's, and
 `platform/course-rows-for-range.js` fetches the rows of any other range from `course_list_rows_url` (the server's
-`CourseIndexJSON`, with the address's `timeframe`, `from` and `to`), putting the courses in `loading` meanwhile; the
-table, cards and filters follow the stored rows. When that request fails, the error state's Try again button
-(`coursesRetried`) asks for the same range again, and focus moves to the heading of its section (the button goes
-away); another range or All Time also clears the error. Custom needs both dates (with one, it is All Time). With a range,
-Total Enrollment is the enrollments made in it, and the current, Verified and Master's counts are those of its last
-day; the columns whose data has no daily version yet are "--". Timeframe is shown with the filters, when the page
-data has `course_list_rows_url`.
+`CourseIndexJSON`, with the address's `timeframe`, `from` and `to`), putting the courses in `loading` meanwhile (the
+table and every summary card show a spinner); the table, cards and filters follow the stored rows, and a range with no
+course data clears them (the address's Program and Course filters, which need the rows' options, are read again once
+rows come back). A Timeframe with other rows starts again at the first page, as a new search, filter or sort does;
+choosing Custom, or setting its first date, still shows All Time and keeps the page. When that request fails, the
+error state's Try again button (`coursesRetried`) asks for the same range again, and focus moves to the heading of its
+section (the button goes away); another range or All Time also clears the error. Custom needs both dates, real
+`YYYY-MM-DD` dates with From not after To (`isRange` in `state/query-slice.js`; otherwise it is All Time, as the
+server answers, and there is no chip): a date field can report a year of five digits. A typed date is kept, and its
+rows fetched, only once its field is left or Enter is pressed: while a year is typed, the browser reports each digit
+as a whole date (0002, 0020, 0202, ...). With a range, Total Enrollment is the enrollments made in it, and the
+current, Verified and Master's counts are those of its last day; the columns whose data has no daily version yet are
+"--". Timeframe is shown with the filters, when the page data has `course_list_rows_url`.
 
 **The look** follows the prototype, measured from it: the bar's controls are 34px high, 14px text, 8px apart; the
 menus are 260px to 340px wide. Every control is Paragon's: the dropdowns (`components/controls/FilterDropdown.jsx`,
@@ -457,8 +463,8 @@ have.
 
 **The applied filters** (`components/controls/AppliedFilters.jsx`) are under the bar, as in the approved design (the
 prototype's proposal view): one chip per filter with a selection, `<Filter name>: <Selected values>` (one chip per
-filter, its values' labels joined by commas), in the bar's order: Timeframe first when it narrows anything (not All
-Time, nor Custom without dates; Custom shows `MM/DD/YYYY to MM/DD/YYYY`, formatted by `formatDate` like the table's dates, To being today when it isn't set), then the
+filter, its values' labels joined by commas), in the bar's order: Timeframe first when it narrows anything (a range
+of days, or Custom with both dates; Custom shows `MM/DD/YYYY to MM/DD/YYYY`, formatted by `formatDate` like the table's dates), then the
 filters. As in the prototype, a chip is the bar's default button (Paragon's `outline-secondary` Button themed as
 `.insights-default-button`) with Paragon's `Close` icon after the text, and Clear is a `link` Button; the chips stay
 on one line, which scrolls sideways when they don't fit. `appliedFilterChips` in `ControlsSection` works them out from the `query` slice, so they follow every

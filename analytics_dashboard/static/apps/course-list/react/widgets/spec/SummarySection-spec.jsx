@@ -6,7 +6,9 @@ import ParagonProvider from 'components/react/paragon/ParagonProvider';
 import ignoreExpectedErrors from 'components/react/spec/ignore-expected-errors';
 import SectionBoundary from 'course-list/react/components/SectionBoundary';
 import { normalizeCourseRows } from 'course-list/react/platform/course-rows';
-import { coursesFailed, coursesLoaded } from 'course-list/react/state/courses-slice';
+import {
+  coursesFailed, coursesLoaded, coursesLoading, coursesUnavailable,
+} from 'course-list/react/state/courses-slice';
 import createCourseListStore from 'course-list/react/state/store';
 import { summaryTextLoaded } from 'course-list/react/state/summary-slice';
 import SummarySection from 'course-list/react/widgets/SummarySection';
@@ -119,7 +121,37 @@ describe('SummarySection', () => {
 
   it('shows 0 when there are no course rows', () => {
     dispatch(summaryTextLoaded(text));
+    dispatch(coursesUnavailable());
     render(<SummarySection />);
+
+    expect(element.querySelector('.h2').textContent).toBe('0');
+  });
+
+  it('shows a spinner in every card, not the numbers of before, while other rows load', () => {
+    dispatch(summaryTextLoaded(text));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 1200 }], programs: [] }));
+    render(<SummarySection />);
+    expect(element.querySelector('.h2').textContent).toBe('1,200');
+
+    dispatch(coursesLoading());
+    const numbers = Array.from(element.querySelectorAll('.h2'));
+    expect(numbers.length).toBeGreaterThan(0);
+    numbers.forEach((number) => {
+      expect(number.querySelector('.spinner-border')).not.toBeNull();
+    });
+    expect(element.textContent).not.toContain('1,200');
+
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 30 }], programs: [] }));
+    expect(element.querySelector('.h2').textContent).toBe('30');
+  });
+
+  it('does not keep the numbers of before when other rows have no course data', () => {
+    dispatch(summaryTextLoaded(text));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 1200 }], programs: [] }));
+    render(<SummarySection />);
+
+    dispatch(coursesLoading());
+    dispatch(coursesUnavailable());
 
     expect(element.querySelector('.h2').textContent).toBe('0');
   });

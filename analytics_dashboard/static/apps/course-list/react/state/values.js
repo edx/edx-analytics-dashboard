@@ -32,3 +32,15 @@ export function dateValue(value) {
   const date = moment.utc(value, moment.defaultFormat);
   return date.isValid() ? date.valueOf() : null;
 }
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether text is a real calendar date written YYYY-MM-DD (not 2026-13-45 or 2026-02-30). */
+export function isDate(text) {
+  if (!DATE_PATTERN.test(text || '')) {
+    return false;
+  }
+  const [year, month, day] = text.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}

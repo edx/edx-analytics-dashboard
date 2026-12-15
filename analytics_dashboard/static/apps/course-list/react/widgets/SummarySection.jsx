@@ -9,7 +9,8 @@ import { selectSummaryText } from 'course-list/react/state/summary-slice';
 /**
  * The cards of the Performance summary: one for each entry of the metrics registry (registries/metrics.js), with
  * the number computed from the course rows (null, shown as "--", for a pending card without data) and the label and
- * tooltip from the page data. It throws, so that its
+ * tooltip from the page data. While the course rows load (another Timeframe), the cards show a spinner, not the numbers
+ * of the rows still stored. It throws, so that its
  * boundary shows the error state, when the course data is malformed or the text of a card is missing: it never shows
  * a made-up number or a card without a label.
  */
@@ -40,6 +41,7 @@ export default function SummarySection({ onTooltipShown }) {
               tooltip={tooltip}
               tooltipId={`summary-tooltip-${id}`}
               onTooltipShown={onTooltipShown}
+              loading={status === 'loading'}
             />
           </div>
         );

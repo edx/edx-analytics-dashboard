@@ -2,6 +2,7 @@ import columnRegistry from 'course-list/react/registries/columns';
 import filterRegistry, { resolveFilters } from 'course-list/react/registries/filters';
 import { queryRestored } from 'course-list/react/state/query-slice';
 import { selectAvailableColumns, selectCurrentPage, selectFilters } from 'course-list/react/state/selectors';
+import { isDate } from 'course-list/react/state/values';
 import { viewRestored } from 'course-list/react/state/view-slice';
 
 /**
@@ -28,17 +29,6 @@ import { viewRestored } from 'course-list/react/state/view-slice';
 const MAX_SEARCH_LENGTH = 200;
 // The timeframes other than All Time (the default, not written), with the prototype's keys; Custom has from and to.
 const TIMEFRAME_VALUES = ['7d', '30d', '60d', 'custom'];
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Whether text is a real calendar date written YYYY-MM-DD (not 2026-13-45 or 2026-02-30). */
-function isDate(text) {
-  if (!DATE_PATTERN.test(text || '')) {
-    return false;
-  }
-  const [year, month, day] = text.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-}
 // How long the address waits for the view to stop changing before it is rewritten (browsers limit how often a page may
 // rewrite its address: Safari throws after about 100 times in 30 seconds, which fast typing could reach).
 const WRITE_DELAY = 200;
@@ -241,6 +231,11 @@ export default function connectUrlStateToStore(store, { switches = {}, win = win
   const restore = (hash = win.location.hash) => {
     readHash = hash;
     const state = store.getState();
+    if (state.courses.status === 'unavailable') {
+      // No course rows (for example a Timeframe range without data): the Course filter has no options to check the
+      // address against, so it is read again, as it is now, once rows come back (All Time again, or another range).
+      waitingForData = true;
+    }
     const dataColumnIds = selectAvailableColumns(state, switches)
       .filter(column => column.hasData)
       .map(column => column.id);
@@ -254,6 +249,11 @@ export default function connectUrlStateToStore(store, { switches = {}, win = win
     restoring = false;
     restoredQuery = store.getState().query;
     restoredColumns = store.getState().view.visibleColumns;
+    if (waitingForData && store.getState().courses.status === 'ready') {
+      // The address itself brought rows back (its timeframe is All Time, whose rows the page has): read it again now.
+      waitingForData = false;
+      restore(hash);
+    }
   };
 
   // The user changed the view before the course data came: their changes stay, and the filters of the address that

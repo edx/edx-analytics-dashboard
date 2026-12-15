@@ -15,12 +15,26 @@ describe('query slice', () => {
     expect(reducer(undefined, { type: 'init' })).toEqual(empty);
   });
 
-  it('stores the timeframe, filling what it leaves out, without leaving the page', () => {
+  it('stores the timeframe, filling what it leaves out, and starts again at the first page when its rows change', () => {
     const onPage3 = { ...empty, page: 3 };
 
-    expect(reducer(onPage3, timeframeChanged({ range: 'custom', from: '2026-01-01' })))
-      .toEqual({ ...onPage3, timeframe: { range: 'custom', from: '2026-01-01', to: '' } });
-    expect(reducer(onPage3, timeframeChanged({ range: '30d' })).timeframe).toEqual({ range: '30d', from: '', to: '' });
+    expect(reducer(onPage3, timeframeChanged({ range: '30d' })))
+      .toEqual({ ...onPage3, page: 1, timeframe: { range: '30d', from: '', to: '' } });
+    expect(reducer(onPage3, timeframeChanged({ range: 'custom', from: '2026-01-01', to: '2026-02-01' })).page).toBe(1);
+
+    const on30dPage3 = { ...onPage3, timeframe: { range: '30d', from: '', to: '' } };
+    expect(reducer(on30dPage3, timeframeChanged({ range: '7d' })).page).toBe(1);
+    expect(reducer(on30dPage3, timeframeChanged({ range: 'all' })).page).toBe(1);
+  });
+
+  it('keeps the page when the timeframe still shows the same rows (Custom without both dates is All Time)', () => {
+    const onPage3 = { ...empty, page: 3 };
+
+    const custom = reducer(onPage3, timeframeChanged({ range: 'custom' }));
+    expect(custom).toEqual({ ...onPage3, timeframe: { range: 'custom', from: '', to: '' } });
+    const oneDate = reducer(custom, timeframeChanged({ range: 'custom', from: '2026-01-01' }));
+    expect(oneDate).toEqual({ ...onPage3, timeframe: { range: 'custom', from: '2026-01-01', to: '' } });
+    expect(reducer(oneDate, timeframeChanged({ range: 'all' })).page).toBe(3);
   });
 
   it('stores the search text', () => {

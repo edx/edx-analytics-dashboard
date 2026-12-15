@@ -1,4 +1,5 @@
 import PropTypes from 'prop-types';
+import { useEffect, useState } from 'react';
 import { Form } from '@openedx/paragon';
 
 import FilterDropdown from 'course-list/react/components/controls/FilterDropdown';
@@ -24,13 +25,22 @@ export const today = (now = new Date()) => `${now.getFullYear()}-${pad(now.getMo
  */
 export default function TimeframeDropdown({ value, onChange }) {
   const { range, from, to } = value;
+  // The dates as they are being typed. While a year is typed, the browser reports each digit as a whole date
+  // (0002-03-01, 0020-03-01, ...), so a date is only kept, and its numbers asked for, once the user leaves the field
+  // or presses Enter. A change from outside (the chip's remove button, the page's address) replaces what is typed.
+  const [draft, setDraft] = useState({ from, to });
+  useEffect(() => setDraft({ from, to }), [from, to]);
+
   const choose = next => onChange(next === 'custom' ? { range: 'custom', from, to } : { range: next, from: '', to: '' });
-  // min and max only limit the date picker: a typed date can still contradict the other one. Then, once the user
-  // leaves the field, the date they set wins and the other is cleared, so From is never after To. Not on every change:
-  // while a year is typed, the browser reports each digit as a whole date (0002-03-01, 0020-03-01, ...).
-  const settleDate = (field) => {
-    if (from && to && from > to) {
-      onChange({ ...value, [field === 'from' ? 'to' : 'from']: '' });
+  // min and max only limit the date picker: a typed date can still contradict the other one. Then the date the user
+  // set wins and the other is cleared, so From is never after To.
+  const commitDate = (field) => {
+    const next = { from, to, [field]: draft[field] };
+    if (next.from && next.to && next.from > next.to) {
+      next[field === 'from' ? 'to' : 'from'] = '';
+    }
+    if (next.from !== from || next.to !== to) {
+      onChange({ range: 'custom', ...next });
     }
   };
   const dateField = (field, label, props) => (
@@ -38,11 +48,16 @@ export default function TimeframeDropdown({ value, onChange }) {
       <Form.Label>{label}</Form.Label>
       <Form.Control
         type="date"
-        className={value[field] ? '' : 'is-empty'}
-        value={value[field]}
+        className={draft[field] ? '' : 'is-empty'}
+        value={draft[field]}
         max={today()}
-        onChange={event => onChange({ ...value, [field]: event.target.value })}
-        onBlur={() => settleDate(field)}
+        onChange={event => setDraft({ ...draft, [field]: event.target.value })}
+        onBlur={() => commitDate(field)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commitDate(field);
+          }
+        }}
         {...props}
       />
     </Form.Group>
@@ -59,8 +74,8 @@ export default function TimeframeDropdown({ value, onChange }) {
       </Form.RadioSet>
       {range === 'custom' && (
         <div className="insights-timeframe-dates">
-          {dateField('from', 'From', { max: to || today() })}
-          {dateField('to', 'To', { min: from || undefined })}
+          {dateField('from', 'From', { max: draft.to || today() })}
+          {dateField('to', 'To', { min: draft.from || undefined })}
         </div>
       )}
     </FilterDropdown>

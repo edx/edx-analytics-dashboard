@@ -377,33 +377,65 @@ describe('ControlsSection', () => {
       act(() => radios()[4].click());
       expect(store.getState().query.timeframe.range).toBe('custom');
       expect(dates().length).toBe(2);
-      act(() => {
-        dates()[0].value = '2026-01-01';
-        fire(dates()[0], 'input');
-      });
-      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-01-01', to: '' });
-      expect(dates()[1].getAttribute('min')).toBe('2026-01-01');
 
-      // A typed date that contradicts the other one wins once the field is left, and clears the other. While a year
-      // is typed, the browser reports each digit as a whole date: nothing is cleared then.
       const typeDate = (index, date) => act(() => {
         dates()[index].value = date;
         fire(dates()[index], 'input');
       });
       const leave = index => act(() => fire(dates()[index], 'focusout'));
+      // A date is kept only once its field is left: until then the store, and so the server, doesn't see it.
+      typeDate(0, '2026-01-01');
+      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '', to: '' });
+      expect(dates()[0].value).toBe('2026-01-01');
+      expect(dates()[1].getAttribute('min')).toBe('2026-01-01');
+      leave(0);
+      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-01-01', to: '' });
+
+      // While a year is typed, the browser reports each digit as a whole date: none of them is kept.
+      const changes = [];
+      const unsubscribe = store.subscribe(() => changes.push(store.getState().query.timeframe));
       ['0002-03-01', '0020-03-01', '0202-03-01', '2026-03-01'].forEach(date => typeDate(1, date));
-      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-01-01', to: '2026-03-01' });
+      expect(changes).toEqual([]);
       leave(1);
-      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-01-01', to: '2026-03-01' });
+      unsubscribe();
+      expect(changes).toEqual([{ range: 'custom', from: '2026-01-01', to: '2026-03-01' }]);
+
+      // Leaving a field that wasn't changed keeps nothing again.
+      leave(1);
+      expect(changes.length).toBe(1);
+
+      // Enter keeps the date too.
+      typeDate(1, '2026-03-05');
+      act(() => {
+        const event = document.createEvent('Event');
+        event.initEvent('keydown', true, true);
+        event.key = 'Enter';
+        dates()[1].dispatchEvent(event);
+      });
+      expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-01-01', to: '2026-03-05' });
+
+      // A typed date that contradicts the other one wins once the field is left, and clears the other.
 
       typeDate(0, '2026-04-01');
-      expect(store.getState().query.timeframe.to).toBe('2026-03-01');
+      expect(store.getState().query.timeframe.to).toBe('2026-03-05');
       leave(0);
       expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '2026-04-01', to: '' });
+      expect(dates()[1].value).toBe('');
 
       typeDate(1, '2026-02-01');
       leave(1);
       expect(store.getState().query.timeframe).toEqual({ range: 'custom', from: '', to: '2026-02-01' });
+    });
+
+    it('shows the dates of a timeframe changed from outside, such as the chip\'s remove button', () => {
+      props.timeframeEnabled = true;
+      render();
+      act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '2026-01-01', to: '2026-02-01' })));
+      act(() => timeframeToggle().click());
+      expect(Array.from(dates()).map(item => item.value)).toEqual(['2026-01-01', '2026-02-01']);
+
+      act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '', to: '' })));
+      expect(Array.from(dates()).map(item => item.value)).toEqual(['', '']);
     });
   });
 
@@ -493,8 +525,7 @@ describe('ControlsSection', () => {
       expect(chipsRow().getAttribute('aria-label')).toBe('Applied filters');
     });
 
-    it('shows Custom by its dates as the table formats dates (MM/DD/YYYY), and no chip while it has none', () => {
-      const [year, month, day] = today().split('-');
+    it('shows Custom by its dates as the table formats dates (MM/DD/YYYY), and no chip until both are set', () => {
       render();
       act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '2026-10-06', to: '2026-10-30' })));
       expect(chipTexts()).toEqual(['Timeframe: 10/06/2026 to 10/30/2026']);
@@ -503,11 +534,15 @@ describe('ControlsSection', () => {
       act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '2026-01-01', to: '2026-02-01' })));
       expect(chipTexts()).toEqual(['Timeframe: 01/01/2026 to 02/01/2026']);
 
+      // With one date, or From after To, the page shows All Time (as the server does), so there is no chip.
       act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '2026-01-01' })));
-      expect(chipTexts()).toEqual([`Timeframe: 01/01/2026 to ${month}/${day}/${year}`]);
+      expect(chipsRow()).toBeNull();
 
       act(() => store.dispatch(timeframeChanged({ range: 'custom', to: '2026-02-01' })));
-      expect(chipTexts()).toEqual(['Timeframe: -- to 02/01/2026']);
+      expect(chipsRow()).toBeNull();
+
+      act(() => store.dispatch(timeframeChanged({ range: 'custom', from: '2026-03-01', to: '2026-02-01' })));
+      expect(chipsRow()).toBeNull();
 
       act(() => store.dispatch(timeframeChanged({ range: 'custom' })));
       expect(chipsRow()).toBeNull();
