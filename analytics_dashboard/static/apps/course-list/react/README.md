@@ -209,7 +209,7 @@ these rules:
 |---|---|
 | Flag off | The legacy page; no React code is loaded |
 | The React chunk or the page model fails to load, or `startReactPage` throws | The spinner is replaced by Insights' error alert, "We are unable to load this page." (`react-loader.js`, `showLoadError`) |
-| The server sent no course data (no list, or an empty one) | The legacy "No course data is currently available for your course." message in the results |
+| The server sent no course data (no list, or an empty one), also for a Timeframe range | The legacy "No course data is currently available for your course." message in the results, without Download CSV (the server has no file to give: 404) |
 | The course data is malformed | The summary and the results show the error state (neither shows a made-up number) |
 | The rows of a Timeframe range fail to load (an error status, a timeout, a dropped connection, or an answer that isn't a list of rows) | The summary and the results show the error state with a **Try again** button, which asks for the same range again. Choosing All Time or another range also clears it. The filter bar keeps working |
 | The server sent no label or tooltip for a summary card (a missing `summary_text` entry or a wrong `textKey`) | The whole summary section shows the error state, so a missing card text is noticed at once |
@@ -462,8 +462,9 @@ Time, nor Custom without dates; Custom shows `MM/DD/YYYY to MM/DD/YYYY`, formatt
 filters. As in the prototype, a chip is the bar's default button (Paragon's `outline-secondary` Button themed as
 `.insights-default-button`) with Paragon's `Close` icon after the text, and Clear is a `link` Button; the chips stay
 on one line, which scrolls sideways when they don't fit. `appliedFilterChips` in `ControlsSection` works them out from the `query` slice, so they follow every
-change made in a dropdown, and come back with the filters from the page's address. A filter waiting for data that the
-bar doesn't show still gets a chip when the address selects something in it, so it can be removed. Each chip is a
+change made in a dropdown, and come back with the filters from the page's address. A filter waiting for data (Sales
+Model and Funding Model while no row has their counts, for example for a Timeframe range) gets no chip: the list skips
+it, so its selection narrows nothing; the chip comes back with the data. Each chip is a
 button named `Remove filter <Filter name>: <Selected values>` that removes that filter (Timeframe goes back to All
 Time). Used from the keyboard, the focus then moves to the next chip, or to the search box once none is left; a mouse
 click moves no focus, as in the prototype, and the dotted focus outline shows only for the keyboard (`:focus-visible`). The **Clear** link

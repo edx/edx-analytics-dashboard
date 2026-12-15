@@ -515,7 +515,17 @@ describe('ControlsSection', () => {
 
     it('shows one chip per filter in the bar\'s order, with the labels of its values', () => {
       render();
-      loadCourses();
+      act(() => store.dispatch(coursesLoaded({
+        rows: [
+          {
+            course_id: 'run-1', catalog_course: 'edX+Bio', catalog_course_title: 'Biology', b2b_count: 1, b2c_count: 1,
+          },
+          {
+            course_id: 'run-2', catalog_course: 'edX+Alg', catalog_course_title: 'Algebra I', subscription_count: 1,
+          },
+        ],
+        programs: [{ program_id: 'program-a', program_title: 'Program A', course_ids: ['run-1'] }],
+      })));
       select('pacing_type', ['self_paced']);
       select('availability', ['Archived', 'Current']);
       select('funding', ['subscription']);
@@ -625,13 +635,22 @@ describe('ControlsSection', () => {
       expect(document.activeElement).toBe(searchInput());
     });
 
-    it('has a chip for a selection in a filter the bar doesn\'t show, so it can be removed', () => {
-      props.pendingFiltersShown = false;
+    it('has no chip for a selection in a filter waiting for data, which doesn\'t narrow the list, until the data comes', () => {
       render();
+      loadCourses();
       select('sales', ['b2b']);
+      select('funding', ['subscription']);
 
-      expect(toggleLabels()).not.toContain('Sales Model');
-      expect(chipTexts()).toEqual(['Sales Model: B2B']);
+      // The rows have no Sales or Funding counts (as for a Timeframe range): the list skips these filters.
+      expect(chipsRow()).toBeNull();
+
+      act(() => store.dispatch(coursesLoaded({
+        rows: [{
+          course_id: 'run-1', catalog_course_title: 'Biology', b2b_count: 3, subscription_count: 2,
+        }],
+        programs: [],
+      })));
+      expect(chipTexts()).toEqual(['Sales Model: B2B', 'Funding Model: Subscription']);
     });
 
     it('has no Timeframe chip while its menu isn\'t shown, and no chips when the filters aren\'t enabled', () => {

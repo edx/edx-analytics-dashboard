@@ -99,6 +99,13 @@ export default function ResultsSection({
     shown.forEach(id => onColumnsChange(id, true));
     hidden.forEach(id => onColumnsChange(id, false));
   };
+  // A column can also go when the rows change: Sales and Funding are hidden for a Timeframe range whose rows don't
+  // have their counts. Then the rows don't stay in the order of that column either.
+  useEffect(() => {
+    if (status === 'ready' && columns.every(column => column.id !== sort.key)) {
+      dispatch(sortChanged(DEFAULT_SORT));
+    }
+  }, [status, columns, sort.key, dispatch]);
 
   // The file has what the table shows: the courses that match the search and the filters, the numbers of the
   // Timeframe, and the columns shown.
@@ -109,7 +116,8 @@ export default function ResultsSection({
     [downloadUrl, search, timeframe, filters, filtersEnabled, shownIds],
   );
   const downloadButton = csvUrl ? <DownloadCsvButton url={csvUrl} onClick={onDownload} /> : null;
-  // While there are no results to show, the Download CSV link stays, on its own in the toolbar.
+  // While the rows load, the Download CSV link stays, on its own in the toolbar. With no course data there is no file
+  // to download (the server answers 404), so it goes.
   const withDownload = state => (downloadButton ? (
     <>
       <div className="insights-results-toolbar">
@@ -122,7 +130,7 @@ export default function ResultsSection({
     return withDownload(<LoadingState />);
   }
   if (status === 'unavailable') {
-    return withDownload(<EmptyState message={NO_DATA_MESSAGE} detail={NO_DATA_DETAIL} />);
+    return <EmptyState message={NO_DATA_MESSAGE} detail={NO_DATA_DETAIL} />;
   }
   if (status === 'error') {
     // The course data is malformed. Throwing lets this section's boundary show the error state.
