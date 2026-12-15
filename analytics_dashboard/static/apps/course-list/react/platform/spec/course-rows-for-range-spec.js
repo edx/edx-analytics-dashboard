@@ -60,6 +60,17 @@ describe('course rows for the Timeframe', () => {
       expect(isRange({ range: 'custom', from: '', to: '' })).toBe(false);
     });
 
+    it('is not Custom with From after To, which the server answers with All Time', () => {
+      expect(isRange({ range: 'custom', from: '2026-10-24', to: '2026-10-21' })).toBe(false);
+      expect(isRange({ range: 'custom', from: '2026-10-21', to: '2026-10-21' })).toBe(true);
+    });
+
+    it('is not Custom with a date the server can\'t read, such as a year of five digits', () => {
+      expect(isRange({ range: 'custom', from: '2026-10-21', to: '20261-03-01' })).toBe(false);
+      expect(isRange({ range: 'custom', from: '20261-03-01', to: '20262-03-01' })).toBe(false);
+      expect(isRange({ range: 'custom', from: '2026-02-30', to: '2026-03-01' })).toBe(false);
+    });
+
     it('are asked for with the keys of the address', () => {
       expect(rangeQuery({ range: '30d', from: '', to: '' })).toBe('timeframe=30d');
       expect(rangeQuery({ range: 'custom', from: '2026-10-21', to: '2026-10-24' }))

@@ -16,10 +16,11 @@ describe('courses slice', () => {
     expect(reducer(undefined, coursesLoaded({ rows, programs }))).toEqual({ rows, programs, status: 'ready' });
   });
 
-  it('becomes unavailable, keeping what it has', () => {
-    const state = reducer(undefined, coursesLoaded({ rows: [{ course_id: 'a' }], programs: [] }));
+  it('becomes unavailable, dropping the rows of before and keeping the programs', () => {
+    const programs = [{ program_id: 'p', course_ids: ['a'] }];
+    const state = reducer(undefined, coursesLoaded({ rows: [{ course_id: 'a' }], programs }));
 
-    expect(reducer(state, coursesUnavailable())).toEqual({ rows: [{ course_id: 'a' }], programs: [], status: 'unavailable' });
+    expect(reducer(state, coursesUnavailable())).toEqual({ rows: [], programs, status: 'unavailable' });
   });
 
   it('loads again, keeping its rows and programs until the new ones come', () => {

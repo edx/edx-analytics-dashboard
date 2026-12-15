@@ -29,7 +29,9 @@ const coursesSlice = createSlice({
     }),
     // The rows and programs stay until the new ones come.
     coursesLoading: state => ({ ...state, status: 'loading' }),
-    coursesUnavailable: state => ({ ...state, status: 'unavailable' }),
+    // No course data (for example a Timeframe range without any): the rows of before go, so the summary cards and the
+    // filter options don't keep showing them.
+    coursesUnavailable: state => ({ ...state, rows: [], status: 'unavailable' }),
     coursesFailed: state => ({ ...state, status: 'error' }),
     // The Try again button of the error state: platform/course-rows-for-range.js asks again for the range that failed.
     // Only an error can be retried.

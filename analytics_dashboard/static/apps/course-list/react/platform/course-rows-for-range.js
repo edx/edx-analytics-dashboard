@@ -6,17 +6,10 @@ import { encodeParams, timeframeParams } from 'course-list/react/platform/url-st
 import {
   acceptValidRows, coursesFailed, coursesLoaded, coursesLoading, coursesUnavailable,
 } from 'course-list/react/state/courses-slice';
+import { isRange } from 'course-list/react/state/query-slice';
 
-// The Timeframe's ranges of a fixed number of days (components/controls/TimeframeDropdown.jsx).
-const PRESETS = ['7d', '30d', '60d'];
-
-/**
- * Whether a timeframe has other numbers than All Time: a range of days, or Custom with both its dates (with one, the
- * server shows All Time, and so does the page).
- */
-export function isRange({ range, from, to }) {
-  return PRESETS.indexOf(range) !== -1 || (range === 'custom' && Boolean(from) && Boolean(to));
-}
+// Whether a timeframe has other numbers than All Time (state/query-slice.js).
+export { isRange };
 
 /** The query string that asks the server for the rows of a timeframe; '' for All Time. */
 export function rangeQuery(timeframe) {

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import {
-  Card, Icon, IconButton, OverlayTrigger, Tooltip,
+  Card, Icon, IconButton, OverlayTrigger, Spinner, Tooltip,
 } from '@openedx/paragon';
 import { Info } from '@openedx/paragon/icons';
 
@@ -13,9 +13,11 @@ const NOT_AVAILABLE = 'Data not available yet';
  * Built with Paragon, like the micro-frontends. The number is formatted like the legacy card
  * (templates/summary_point.html): thousands separators, and cut to 13 characters with the full number in the title.
  * A null (or missing) value is a card whose data the server doesn't send yet: it shows "--", as the course table does.
+ * While `loading` (the rows of another Timeframe are being fetched), it shows a spinner instead of the number, so the
+ * number of the range before isn't read as the new one.
  */
 export default function SummaryCard({
-  value, label, tooltip, tooltipId, onTooltipShown,
+  value, label, tooltip, tooltipId, onTooltipShown, loading,
 }) {
   // A missing value counts as not available too, so the card stays right if defaultProps is ignored (React 19).
   const missing = value === null || value === undefined;
@@ -44,13 +46,15 @@ export default function SummaryCard({
             />
           </OverlayTrigger>
         </div>
-        <div className="h2 insights-summary-number" title={full}>
-          {missing ? (
+        <div className="h2 insights-summary-number" title={loading ? undefined : full}>
+          {loading && <Spinner animation="border" size="sm" screenReaderText="Loading" />}
+          {!loading && missing && (
             <>
               <span aria-hidden="true">--</span>
               <span className="sr-only">{NOT_AVAILABLE}</span>
             </>
-          ) : display}
+          )}
+          {!loading && !missing && display}
         </div>
         <div className="h4 insights-summary-label">{label}</div>
         {/* Like the legacy card: screen readers get the description without having to open the tooltip. */}
@@ -69,8 +73,11 @@ SummaryCard.propTypes = {
   tooltipId: PropTypes.string.isRequired,
   // Called with the label when the tooltip is shown, for analytics.
   onTooltipShown: PropTypes.func.isRequired,
+  // true while the course rows are loading: a spinner is shown instead of the number.
+  loading: PropTypes.bool,
 };
 
 SummaryCard.defaultProps = {
   value: null,
+  loading: false,
 };

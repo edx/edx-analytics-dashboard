@@ -1,5 +1,5 @@
 import {
-  dateValue, isEmpty, isNumericCell, toNumber,
+  dateValue, isDate, isEmpty, isNumericCell, toNumber,
 } from 'course-list/react/state/values';
 
 describe('row value helpers', () => {
@@ -28,5 +28,11 @@ describe('row value helpers', () => {
     expect(dateValue('not a date')).toBeNull();
     expect(dateValue('')).toBeNull();
     expect(dateValue(null)).toBeNull();
+  });
+
+  it('knows a real calendar date written YYYY-MM-DD', () => {
+    ['2026-01-01', '2024-02-29'].forEach(text => expect(isDate(text)).toBe(true));
+    ['20261-03-01', '2026-13-01', '2026-02-30', '2025-02-29', '2026-1-1', '', null, undefined]
+      .forEach(text => expect(isDate(text)).toBe(false));
   });
 });

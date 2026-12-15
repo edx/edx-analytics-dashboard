@@ -287,6 +287,41 @@ describe('the course list in the address of the page', () => {
       expect(store.getState().query.filters).toEqual({ courses: ['edX+Bio'] });
     });
 
+    it('keeps the address\'s Course filter while a Timeframe range has no course data, until rows come back', () => {
+      const bio = [{ course_id: 'c-0', catalog_course: 'edX+Bio' }];
+      store.dispatch(coursesLoaded({ rows: bio, programs: [] }));
+      start('#?timeframe=30d');
+      // The range has no course data: there are no Course options to check the address against.
+      store.dispatch(coursesUnavailable());
+      settle();
+
+      win.changeHash('#?timeframe=30d&courses=edX%2BBio');
+      expect(store.getState().query.filters).toEqual({});
+
+      store.dispatch(coursesLoaded({ rows: bio, programs: [] }));
+      expect(store.getState().query.filters).toEqual({ courses: ['edX+Bio'] });
+    });
+
+    it('reads the address again at once when it brings back All Time, whose rows the page has', () => {
+      const bio = [{ course_id: 'c-0', catalog_course: 'edX+Bio' }];
+      store.dispatch(coursesLoaded({ rows: bio, programs: [] }));
+      // As platform/course-rows-for-range.js does: back on All Time, the page's own rows are put back at once.
+      store.subscribe(() => {
+        const { query, courses } = store.getState();
+        if (query.timeframe.range === 'all' && courses.status === 'unavailable') {
+          store.dispatch(coursesLoaded({ rows: bio, programs: [] }));
+        }
+      });
+      start('#?timeframe=30d');
+      store.dispatch(coursesUnavailable());
+      settle();
+
+      win.changeHash('#?courses=edX%2BBio');
+
+      expect(store.getState().query.timeframe.range).toBe('all');
+      expect(store.getState().query.filters).toEqual({ courses: ['edX+Bio'] });
+    });
+
     it('clears the "invalid" message the user changed something under while the course data was loading', () => {
       start('#?page=abc');
       expect(store.getState().view.urlInvalid).toBe(true);

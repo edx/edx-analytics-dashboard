@@ -93,6 +93,30 @@ describe('SummaryCard', () => {
     expect(element.querySelector('.h4').textContent).toBe('Total Engagements');
   });
 
+  it('shows a spinner instead of its number while loading, keeping its label', () => {
+    act(() => {
+      root.render(
+        <ParagonProvider>
+          <SummaryCard
+            value={1234}
+            loading
+            label="Total Enrollment"
+            tooltip="Help."
+            tooltipId="summary-tooltip-test"
+            onTooltipShown={onTooltipShown}
+          />
+        </ParagonProvider>,
+      );
+    });
+
+    const number = element.querySelector('.h2');
+    expect(number.querySelector('.spinner-border')).not.toBeNull();
+    expect(number.textContent).not.toContain('1,234');
+    expect(number.textContent).toContain('Loading');
+    expect(number.getAttribute('title')).toBeNull();
+    expect(element.querySelector('.h4').textContent).toBe('Total Enrollment');
+  });
+
   it('shows "--" when it is given no value, not a made-up 0', () => {
     act(() => {
       root.render(
