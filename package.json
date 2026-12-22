@@ -62,7 +62,6 @@
     "urijs": "1.17.1",
     "url-loader": "0.5.9",
     "webpack": "3.12.0",
-    "webpack-bundle-analyzer": "2.13.1",
     "webpack-bundle-tracker": "0.4.3",
     "webpack-merge": "4.1.2"
   },
@@ -99,6 +98,11 @@
     "prettier-eslint-cli": "4.7.1",
     "sinon": "1.17.7",
     "webpack-dev-server": "2.11.5"
+  },
+  "overrides": {
+    "edx-ui-toolkit": {
+      "bower": "1.8.14"
+    }
   },
   "scripts": {
     "postinstall": "./npm-post-install.sh",

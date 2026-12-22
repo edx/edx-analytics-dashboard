@@ -3,7 +3,6 @@
 const path = require('path');
 const webpack = require('webpack');
 const BundleTracker = require('webpack-bundle-tracker');
-const { BundleAnalyzerPlugin } = require('webpack-bundle-analyzer');
 const { PARAGON_CSS_PATTERN, PARAGON_CSS_LOADER } = require('./webpack/paragon');
 
 module.exports = {
@@ -159,9 +158,5 @@ module.exports = {
       // compile (we don't want its hash to change without vendor lib changes, because that would bust the cache).
       name: 'manifest',
     }),
-    // Enable this plugin to see a pretty tree map of modules in each bundle and how much size they take up.
-    // new BundleAnalyzerPlugin({
-    // analyzerMode: 'static'
-    // })
   ],
 };
