@@ -325,7 +325,6 @@ class CourseValidMixin:
                 # consider the course valid if the LMS times out
                 return True
 
-            # pylint: disable=no-member
             return response.status_code == requests.codes.ok
         # all courses valid if LMS url isn't specified
         return True

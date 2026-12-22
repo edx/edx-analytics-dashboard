@@ -262,7 +262,7 @@ class PermissionsTests(TestCase):
         )
 
         response = backend.user_data(access_token)
-        social.set_extra_data(backend.extra_data(self.user, social.uid, response, details={}))
+        social.set_extra_data(backend.extra_data(self.user, social.uid, response, details={}, pipeline_kwargs={}))
 
         self.assertIs(permissions._is_lms_global_staff(self.user), administrator)  # pylint: disable=protected-access
 
