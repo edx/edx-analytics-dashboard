@@ -328,9 +328,8 @@ typing-extensions==4.15.0
     #   django-countries
     #   edx-opaque-keys
     #   pydata-sphinx-theme
-urllib3==1.26.20
+urllib3==2.8.1
     # via
-    #   -c requirements/constraints.txt
     #   -r requirements/base.txt
     #   requests
 
