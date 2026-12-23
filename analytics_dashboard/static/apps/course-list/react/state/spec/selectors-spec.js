@@ -381,5 +381,20 @@ describe('selectors', () => {
       expect(ids(['total_engagements', 'count', 'unknown'])).toEqual(['catalog_course_title', 'count', 'total_engagements']);
       expect(ids([])).toEqual(['catalog_course_title']);
     });
+
+    it('shows the default columns while none of the ticked ones is available, and the ticked ones once one is', () => {
+      const released = createSelectors({
+        filters, metrics, columns, showPending: false,
+      });
+      const shown = (row, visible) => released
+        .selectVisibleColumns(stateWith([{ course_id: 'a', ...row }], {}, visible), SWITCHES)
+        .map(column => column.id);
+      const DEFAULTS = ['catalog_course_title', 'start_date', 'count', 'passing_users'];
+
+      expect(shown({}, ['b2b_count'])).toEqual(DEFAULTS);
+      expect(shown({ b2b_count: 3 }, ['b2b_count'])).toEqual(['catalog_course_title', 'b2b_count']);
+      expect(shown({}, ['b2b_count', 'count'])).toEqual(['catalog_course_title', 'count']);
+      expect(shown({}, [])).toEqual(['catalog_course_title']);
+    });
   });
 });

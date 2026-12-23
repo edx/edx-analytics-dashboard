@@ -7,7 +7,6 @@ import startReactPage from 'course-list/react/index';
 import { formatSummaryNumber } from 'course-list/react/platform/format';
 
 const fixture = require('course-list/react/spec/fixtures/course-list-rows.json');
-const card = require('course-list/react/spec/fixtures/total-enrollment-card.json');
 // The text of every summary card, as the server sends it.
 const TEXT = require('course-list/react/spec/fixtures/summary-text.json');
 
@@ -66,16 +65,15 @@ describe('startReactPage', () => {
 
     const texts = selector => Array.prototype.map.call(root.querySelectorAll(selector), node => node.textContent);
     // expected_summary is what the server's CourseSummariesPresenter computes for the same rows (checked by the
-    // Python presenter test), shown as the card formats it. The rows have no total_engagements, so that card is left
-    // out rather than showing "--".
+    // Python presenter test), shown as the card formats it. The rows have no engagement or paid counts, so those
+    // cards are left out rather than showing "--".
     const summary = fixture.expected_summary;
     const shown = value => formatSummaryNumber(value).display;
     expect(texts('.insights-summary-label')).toEqual([
-      'Total Enrollment', 'Current Enrollment', 'Change in Last Week', 'Verified Enrollment', "Master's Enrollment",
+      'Current Enrollment', "Master's Enrollment",
     ]);
     expect(texts('.insights-summary-number')).toEqual([
-      shown(summary.total_enrollment), shown(summary.current_enrollment), shown(summary.enrollment_change_7_days),
-      shown(summary.verified_enrollment), shown(summary.masters_enrollment),
+      shown(summary.current_enrollment), shown(summary.masters_enrollment),
     ]);
     expect(rum.addError).not.toHaveBeenCalled();
   });
@@ -103,7 +101,7 @@ describe('startReactPage', () => {
 
     expect(root.querySelector('.insights-empty-state-message')).toBeNull();
     expect(root.querySelectorAll('.insights-course-table tbody tr').length).toBe(4);
-    expect(root.querySelector('.insights-summary-number').textContent).toBe('1,300');
+    expect(root.querySelector('.insights-summary-number').textContent).toBe('240');
   });
 
   [
@@ -134,7 +132,7 @@ describe('startReactPage', () => {
     show();
 
     expect(events).toEqual([
-      ['edx.bi.tooltip.displayed', { title: card.label, category: 'summary', type: 'tooltip' }],
+      ['edx.bi.tooltip.displayed', { title: TEXT.current_enrollment.label, category: 'summary', type: 'tooltip' }],
     ]);
   });
 
@@ -289,20 +287,51 @@ describe('startReactPage', () => {
       const engagements = texts('.insights-summary-label').indexOf('Total Engagements');
       expect(engagements).not.toBe(-1);
       expect(texts('.insights-summary-number')[engagements]).toBe('80');
+      // Subscription Enrollment (0) + À la Carte Enrollment (10), in the table and in the card.
+      expect(texts('tbody tr > *')[headers().findIndex(text => text.indexOf('Total Paid Enrollment') === 0)]).toBe('10');
+      expect(texts('.insights-summary-number')[texts('.insights-summary-label').indexOf('Total Paid Enrollment')])
+        .toBe('10');
       expect(csvLink()).toContain('sales=b2b');
       expect(csvLink()).toContain('funding=alacarte');
+    });
+
+    describe('an old link to columns that were removed or replaced', () => {
+      const OLD_LINK = '#?cols=cumulative_count,verified_enrollment&sortKey=count&order=desc';
+
+      it('shows the default columns, in the table and the file, when the API sends no paid counts', () => {
+        startAt(OLD_LINK, fixture.rows);
+
+        expect(headers().length).toBeGreaterThan(1);
+        expect(headers().join('|')).toMatch(/Start Date.*Current Enrollment/);
+        expect(headers().join('|')).not.toContain('Total Paid Enrollment');
+        expect(root.querySelector('thead th[aria-sort="descending"]').textContent).toContain('Current Enrollment');
+        expect(decodeURIComponent(csvLink())).toMatch(/cols=start_date,.*count/);
+      });
+
+      it('shows Total Paid Enrollment when the API sends the counts', () => {
+        startAt(OLD_LINK, rowsWithCounts());
+
+        expect(headers().length).toBe(2);
+        expect(headers()[1]).toContain('Total Paid Enrollment');
+      });
+
+      it('still shows only Course Name when no column is ticked', () => {
+        startAt('#?cols=', fixture.rows);
+
+        expect(headers().length).toBe(1);
+      });
     });
   });
 
   it('shows the view in the address of the page, and keeps the address up to date', () => {
     jasmine.clock().install();
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#?text_search=bio&sortKey=cumulative_count&order=desc`);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#?text_search=bio&sortKey=count&order=desc`);
     start(modelWith({ course_list_json: fixture.rows }));
 
     expect(root.querySelector('input[type="search"]').value).toBe('bio');
     expect(Array.prototype.map.call(root.querySelectorAll('.insights-course-title'), node => node.textContent))
       .toEqual(['Biology']);
-    expect(root.querySelector('thead th[aria-sort="descending"]').textContent).toContain('Total Enrollment');
+    expect(root.querySelector('thead th[aria-sort="descending"]').textContent).toContain('Current Enrollment');
 
     const header = Array.prototype.find.call(
       root.querySelectorAll('thead th button'),

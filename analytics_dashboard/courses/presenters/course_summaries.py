@@ -38,6 +38,18 @@ class CourseSummariesPresenter(BasePresenter):
                 by_course.setdefault(course_id, []).append(program)
         return by_course
 
+    @staticmethod
+    def total_paid_enrollment(summary):
+        """
+        Returns the summary's subscription plus a la carte learners, or None unless it has both counts (the API
+        sends them only from Snowflake). The React page computes its column the same way (platform/course-rows.js).
+        """
+        subscription = summary.get('subscription_count')
+        alacarte = summary.get('alacarte_count')
+        if subscription is None or alacarte is None:
+            return None
+        return subscription + alacarte
+
     @classmethod
     def _has_learners(cls, summary, filter_id, values):
         """ Whether the summary has learners in one of the selected segments of the Sales or Funding filter. """

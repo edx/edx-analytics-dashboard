@@ -56,6 +56,10 @@ describe('the course list in the address of the page', () => {
       expect(parse('#?sortKey=passing_users').query.sort).toBeDefined();
       expect(parse('#?sortKey=passing_users', { passingUsersEnabled: false }).query.sort).toBeUndefined();
       expect(parse('#?sortKey=total_engagements').query.sort).toBeUndefined();
+      // Columns that were removed: old links to them open with the default sort.
+      ['cumulative_count', 'count_change_7_days', 'verified_enrollment'].forEach((id) => {
+        expect(parse(`#?sortKey=${id}&order=desc`).query.sort).toBeUndefined();
+      });
       expect(parse('#?sortKey=count&cols=start_date').query.sort).toBeUndefined();
       expect(parse('#?sortKey=start_date&cols=start_date').query.sort).toEqual({ key: 'start_date', dir: 'asc' });
     });
@@ -66,6 +70,19 @@ describe('the course list in the address of the page', () => {
       expect(parse('#?cols=start_date,passing_users', { passingUsersEnabled: false }).visibleColumns)
         .toEqual(['start_date']);
       expect(parse('#?cols=').visibleColumns).toEqual([]);
+    });
+
+    it('reads the old Verified Enrollment column as Total Paid Enrollment, which replaced it', () => {
+      expect(parse('#?cols=count,verified_enrollment').visibleColumns).toEqual(['count', 'total_paid_enrollment']);
+      expect(parse('#?cols=cumulative_count,verified_enrollment').visibleColumns).toEqual(['total_paid_enrollment']);
+      expect(parse('#?cols=verified_enrollment,total_paid_enrollment').visibleColumns)
+        .toEqual(['total_paid_enrollment']);
+    });
+
+    it('shows the default columns when none of the ticked columns exists any more', () => {
+      expect(parse('#?cols=cumulative_count,count_change_7_days').visibleColumns).toBeNull();
+      // The sort is then checked against the default columns.
+      expect(parse('#?cols=cumulative_count&sortKey=count').query.sort).toEqual({ key: 'count', dir: 'asc' });
     });
 
     it('limits the length of the search text, cutting by whole characters, never in the middle of an emoji', () => {

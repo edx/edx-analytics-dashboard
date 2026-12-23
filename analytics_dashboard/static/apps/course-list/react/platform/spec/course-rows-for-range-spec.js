@@ -100,7 +100,7 @@ describe('course rows for the Timeframe', () => {
     expect(courses().status).toBe('ready');
     expect(courses().rows.map(row => row.course_id)).toEqual(fixture.rows.map(row => row.course_id));
     // Normalized as the page data's rows are, with the programs already stored.
-    expect(courses().rows[0].verified_enrollment).toBe(40);
+    expect(courses().rows[0].masters_enrollment).toBe(0);
     expect(courses().rows[0].program_ids).toEqual(['program-a', 'program-b']);
     expect(courses().programs).toEqual(fixture.programs);
   });

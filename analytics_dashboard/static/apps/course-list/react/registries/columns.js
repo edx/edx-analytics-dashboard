@@ -38,15 +38,9 @@ export default [
     id: 'end_date', label: 'End Date', tooltip: 'End date set in edX Studio.', cell: 'date',
   },
   {
-    id: 'cumulative_count',
-    label: 'Total Enrollment',
-    tooltip: 'Learners who ever enrolled in the course.',
-    cell: 'number',
-  },
-  {
     id: 'count',
     label: 'Current Enrollment',
-    tooltip: 'Learners currently enrolled in the course.',
+    tooltip: 'Learners currently enrolled in the course. With a timeframe selected, this is the count on its last day.',
     cell: 'number',
   },
   // From the API's Snowflake course summaries (warehouse total_engaged_learners); the same metric as the Total
@@ -66,17 +60,13 @@ export default [
     cell: 'percent',
     pending: true,
   },
+  // Subscription Enrollment + À la Carte Enrollment (platform/course-rows.js), so it waits for the same data.
   {
-    id: 'count_change_7_days',
-    label: 'Change Last Week',
-    tooltip: 'Net difference in current enrollment in the last week.',
+    id: 'total_paid_enrollment',
+    label: 'Total Paid Enrollment',
+    tooltip: 'Subscription Enrollment plus À la Carte Enrollment. With a timeframe selected, this is the count on its last day.',
     cell: 'number',
-  },
-  {
-    id: 'verified_enrollment',
-    label: 'Verified Enrollment',
-    tooltip: 'Number of currently enrolled learners pursuing a verified certificate of achievement.',
-    cell: 'number',
+    pending: true,
   },
   {
     id: 'passing_users',

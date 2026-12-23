@@ -40,7 +40,7 @@ describe('page model bridge', () => {
     const { courses } = store.getState();
     expect(courses.status).toBe('ready');
     expect(courses.rows.length).toBe(4);
-    expect(courses.rows[0].verified_enrollment).toBe(40);
+    expect(courses.rows[0].masters_enrollment).toBe(0);
     expect(courses.rows[0].program_ids).toEqual(['program-a', 'program-b']);
     expect(courses.programs).toEqual(fixture.programs);
     expect(rum.addError).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe('page model bridge', () => {
   });
 
   describe('summary text', () => {
-    const text = { total_enrollment: { label: 'Total Enrollment', tooltip: 'Help text.' } };
+    const text = { current_enrollment: { label: 'Current Enrollment', tooltip: 'Help text.' } };
 
     it('copies the text of the summary cards', () => {
       connect({ course_list_json: fixture.rows, summary_text: text });

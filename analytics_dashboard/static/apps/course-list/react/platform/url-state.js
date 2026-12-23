@@ -1,7 +1,9 @@
 import columnRegistry from 'course-list/react/registries/columns';
 import filterRegistry, { resolveFilters } from 'course-list/react/registries/filters';
 import { queryRestored } from 'course-list/react/state/query-slice';
-import { selectAvailableColumns, selectCurrentPage, selectFilters } from 'course-list/react/state/selectors';
+import {
+  pickVisibleColumns, selectAvailableColumns, selectCurrentPage, selectFilters,
+} from 'course-list/react/state/selectors';
 import { isDate } from 'course-list/react/state/values';
 import { viewRestored } from 'course-list/react/state/view-slice';
 
@@ -19,7 +21,9 @@ import { viewRestored } from 'course-list/react/state/view-slice';
  *   sortKey      the id of a column of registries/columns.js
  *   order        asc or desc
  *   page         1-based
- *   cols         the ticked optional columns (new: the legacy page had no Columns menu)
+ *   cols         the ticked optional columns (new: the legacy page had no Columns menu). Empty when none is ticked. The
+ *                old ID of a replaced column is read as the new one (REPLACED_COLUMNS), and when none of the IDs is
+ *                known, or none of the columns has data, the columns are the default ones
  *
  * Whatever is read from the address is checked first, because anyone can edit it: unknown parameters and values are
  * left out, as the legacy page did, and a page that isn't a whole number from 1 makes the address "invalid", which
@@ -27,6 +31,8 @@ import { viewRestored } from 'course-list/react/state/view-slice';
  */
 
 const MAX_SEARCH_LENGTH = 200;
+// Columns that were replaced by another: { old ID: new ID }, so links saved with the old one show the new column.
+const REPLACED_COLUMNS = { verified_enrollment: 'total_paid_enrollment' };
 // The timeframes other than All Time (the default, not written), with the prototype's keys; Custom has from and to.
 const TIMEFRAME_VALUES = ['7d', '30d', '60d', 'custom'];
 // How long the address waits for the view to stop changing before it is rewritten (browsers limit how often a page may
@@ -67,19 +73,12 @@ const isEnabled = (column, switches) => !column.enabled || column.enabled(switch
 
 /**
  * The columns of the registry a sort in the address can name: the ones that exist for this page, have data and are
- * shown (Course Name; the ticked ones from `cols`, or the ones that start visible). A sort by a column that isn't shown
+ * shown (pickVisibleColumns, the table's own rule). A sort by a column that isn't shown
  * would leave the rows in an order nothing explains.
  */
 function sortableColumnIds(columns, switches, visibleColumns, dataColumnIds) {
-  return columns
-    .filter(column => isEnabled(column, switches) && dataColumnIds.indexOf(column.id) !== -1)
-    .filter((column) => {
-      if (column.alwaysVisible) {
-        return true;
-      }
-      return visibleColumns ? visibleColumns.indexOf(column.id) !== -1 : column.defaultVisible !== false;
-    })
-    .map(column => column.id);
+  const available = columns.filter(column => isEnabled(column, switches) && dataColumnIds.indexOf(column.id) !== -1);
+  return pickVisibleColumns(available, visibleColumns).map(column => column.id);
 }
 
 /**
@@ -137,8 +136,11 @@ export function parseHash(hash, {
   let visibleColumns = null;
   if (typeof params.cols === 'string') {
     const optional = columns.filter(column => !column.alwaysVisible && isEnabled(column, switches));
-    const ids = params.cols.split(',');
-    visibleColumns = optional.map(column => column.id).filter(id => ids.indexOf(id) !== -1);
+    const ids = params.cols.split(',').map(id => REPLACED_COLUMNS[id] || id);
+    const known = optional.map(column => column.id).filter(id => ids.indexOf(id) !== -1);
+    // An empty cols means that no optional column is ticked. One with only unknown IDs (removed columns) says nothing
+    // about the columns there are now, so it is as if the address had no cols.
+    visibleColumns = known.length || params.cols === '' ? known : null;
   }
 
   if (typeof params.sortKey === 'string'

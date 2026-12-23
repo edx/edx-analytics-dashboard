@@ -77,16 +77,16 @@ describe('CourseListPage', () => {
     dispatch(coursesLoaded({ rows: [], programs: [] }));
     render();
 
-    // No row has total_engagements, so its card is left out.
-    expect(element.querySelectorAll('.pgn__card').length).toBe(5);
+    // No row has the data of Total Engagements and Total Paid Enrollment, so their cards are left out.
+    expect(element.querySelectorAll('.pgn__card').length).toBe(2);
     expect(element.querySelector('input[type="search"]')).not.toBeNull();
     expect(placeholders()).toEqual([]);
     expect(element.textContent).toContain('Course runs: 0');
     expect(onSectionError).not.toHaveBeenCalled();
   });
 
-  it('shows the total of the course rows in the Total Enrollment card', () => {
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 40 }, { course_id: 'b', cumulative_count: 2 }], programs: [] }));
+  it('shows the total of the course rows in the Current Enrollment card', () => {
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 40 }, { course_id: 'b', count: 2 }], programs: [] }));
     render();
 
     expect(element.querySelector('.insights-summary-number').textContent).toBe('42');
@@ -150,15 +150,15 @@ describe('CourseListPage', () => {
   });
 
   describe('when the rows of a Timeframe range fail to load', () => {
-    const ALL_TIME_ROWS = [{ course_id: 'all-time', catalog_course_title: 'All time', cumulative_count: 5 }];
-    const RANGE_ROWS = [{ course_id: 'range', catalog_course_title: 'Range', cumulative_count: 3 }];
+    const ALL_TIME_ROWS = [{ course_id: 'all-time', catalog_course_title: 'All time', count: 5 }];
+    const RANGE_ROWS = [{ course_id: 'range', catalog_course_title: 'Range', count: 3 }];
     let requests;
 
     const choose = range => dispatch(timeframeChanged({ range }));
     const answer = (index, rows) => act(() => { requests[index].deferred.resolve({ course_list_json: rows }); });
     const fail = index => act(() => { requests[index].deferred.reject({ status: 503 }); });
     const errors = () => element.querySelectorAll('.alert-error');
-    const totalEnrollment = () => element.querySelector('.insights-summary-number').textContent;
+    const currentEnrollment = () => element.querySelector('.insights-summary-number').textContent;
 
     beforeEach(() => {
       resetMonitoringForTests();
@@ -191,7 +191,7 @@ describe('CourseListPage', () => {
       choose('all');
 
       expect(errors().length).toBe(0);
-      expect(totalEnrollment()).toBe('5');
+      expect(currentEnrollment()).toBe('5');
       expect(element.textContent).toContain('Course runs: 1');
     });
 
@@ -204,7 +204,7 @@ describe('CourseListPage', () => {
       answer(1, RANGE_ROWS);
 
       expect(errors().length).toBe(0);
-      expect(totalEnrollment()).toBe('3');
+      expect(currentEnrollment()).toBe('3');
       expect(element.textContent).toContain('Course runs: 1');
     });
 
@@ -216,7 +216,7 @@ describe('CourseListPage', () => {
 
       answer(1, RANGE_ROWS);
 
-      expect(totalEnrollment()).toBe('3');
+      expect(currentEnrollment()).toBe('3');
     });
 
     it('moves focus to the heading of the section whose Try again was clicked, as the button goes away', () => {

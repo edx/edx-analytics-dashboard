@@ -214,9 +214,6 @@ class CourseSummariesViewTests(ViewTestMixin, CoursePermissionsExceptionMixin, T
         self.assertEqual(course_data['course_list_rows_url'], reverse('courses:index_json'))
         self.assertEqual(course_data['summary'], response.context['summary'])
         self.assertEqual(course_data['summary_text'], SUMMARY_TEXT)
-        # The legacy card and the React card have the same Total Enrollment label (the React tooltip differs: the
-        # React cards count only the courses matching the filters).
-        self.assertEqual(SUMMARY_TEXT['total_enrollment']['label'], TOTAL_ENROLLMENT_CARD['label'])
         # The React page's mount point holds the loading spinner.
         self.assertContains(response, 'id="course-list-react-root"')
         self.assertContains(response, 'loading-container')

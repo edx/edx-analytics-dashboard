@@ -557,14 +557,26 @@ class CourseIndexCSVFilteredTests(ViewTestMixin, TestCase):
         self.assertEqual(header, ['catalog_course_title', 'course_id', 'count'])
 
     @override_switch('enable_course_filters', active=True)
-    def test_cols_maps_the_verified_enrollment_and_program_columns(self):
-        _, rows, header = self.get_csv({'filtered': 'true', 'cols': 'verified_enrollment,program'})
+    def test_cols_maps_the_program_column(self):
+        _, rows, header = self.get_csv({'filtered': 'true', 'cols': 'program'})
 
-        self.assertEqual(header, [
-            'catalog_course_title', 'course_id', 'enrollment_modes.verified.count', 'program_titles', 'program_ids',
-        ])
-        self.assertEqual(rows[0]['enrollment_modes.verified.count'], '557')
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'program_titles', 'program_ids'])
         self.assertEqual(rows[0]['program_titles'], 'Demo Program | Demo Program4')
+
+    @override_switch('enable_course_filters', active=True)
+    def test_total_paid_enrollment_is_subscription_plus_a_la_carte(self):
+        """ A course without both counts has an empty cell, and the legacy download doesn't get the column. """
+        summaries = self.summaries()
+        summaries[0].update(subscription_count=3, alacarte_count=11)
+        summaries[1].update(subscription_count=0, alacarte_count=0)
+        summaries[2].update(subscription_count=None, alacarte_count=None)
+        with mock.patch.object(self, 'summaries', return_value=summaries):
+            _, rows, header = self.get_csv({'filtered': 'true', 'cols': 'total_paid_enrollment'})
+            legacy_header = self.get_csv()[2]
+
+        self.assertEqual(header, ['catalog_course_title', 'course_id', 'total_paid_enrollment'])
+        self.assertEqual([row['total_paid_enrollment'] for row in rows], ['14', '0', ''])
+        self.assertNotIn('total_paid_enrollment', legacy_header)
 
     @override_switch('enable_course_filters', active=True)
     def test_a_selected_column_without_data_is_empty(self):
