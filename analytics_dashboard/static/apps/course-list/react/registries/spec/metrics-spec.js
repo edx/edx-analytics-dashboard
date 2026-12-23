@@ -25,11 +25,10 @@ describe('metrics registry', () => {
     expect(duplicates(metrics.map(entry => entry.textKey))).toEqual([]);
   });
 
-  it('has the cards of the prototype, in its order, each with text from the server', () => {
+  it('has the cards in the order of the page, each with text from the server', () => {
     // summary-text.json is what CourseIndex.get_context_data sends (checked by the Python view test).
     expect(metrics.map(entry => summaryText[entry.textKey].label)).toEqual([
-      'Total Enrollment', 'Current Enrollment', 'Total Engagements', 'Change in Last Week', 'Verified Enrollment',
-      "Master's Enrollment",
+      'Current Enrollment', 'Total Engagements', 'Total Paid Enrollment', "Master's Enrollment",
     ]);
   });
 
@@ -40,10 +39,7 @@ describe('metrics registry', () => {
   });
 
   [
-    ['totalEnrollment', 'total_enrollment', 'cumulative_count'],
     ['currentEnrollment', 'current_enrollment', 'count'],
-    ['enrollmentChange', 'enrollment_change_7_days', 'count_change_7_days'],
-    ['verifiedEnrollment', 'verified_enrollment', 'enrollment_modes.verified.count'],
     ['mastersEnrollment', 'masters_enrollment', 'enrollment_modes.masters.count'],
   ].forEach(([id, summaryKey, field]) => {
     describe(id, () => {
@@ -70,6 +66,23 @@ describe('metrics registry', () => {
     ]);
 
     expect(byId('mastersEnrollment').reduce(withMissing)).toBe(3);
+  });
+
+  describe('totalPaidEnrollment', () => {
+    it('is pending on total_paid_enrollment', () => {
+      expect(byId('totalPaidEnrollment').pending).toBe(true);
+      expect(byId('totalPaidEnrollment').field).toBe('total_paid_enrollment');
+    });
+
+    it('is the sum of the subscription and à la carte learners of the course runs that have both', () => {
+      const withData = normalizeCourseRows([
+        { course_id: 'a', subscription_count: 30, alacarte_count: 5 },
+        { course_id: 'b', subscription_count: 0, alacarte_count: 7 },
+        { course_id: 'c' },
+      ]);
+
+      expect(byId('totalPaidEnrollment').reduce(withData)).toBe(42);
+    });
   });
 
   describe('totalEngagements', () => {

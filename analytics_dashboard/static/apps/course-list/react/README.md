@@ -20,7 +20,7 @@ The page's widgets and what each draws:
 | Widget | Draws |
 |---|---|
 | `CourseListPage` | The two sections and their headings: *Performance summary* and *Courses* |
-| `SummarySection` | The summary cards: one for each entry of `registries/metrics.js` (the prototype's six: Total Enrollment, Current Enrollment, Total Engagements, Change in Last Week, Verified Enrollment and Master's Enrollment). **The sample of a card, a registry entry and the data path behind them** (section 15) |
+| `SummarySection` | The summary cards: one for each entry of `registries/metrics.js` (Current Enrollment, Total Engagements, Total Paid Enrollment and Master's Enrollment). **The sample of a card, a registry entry and the data path behind them** (section 15) |
 | `ControlsSection` | The filter bar: search box and one dropdown per entry of `registries/filters.js`; under it, the applied filters as chips (`AppliedFilters`) |
 | `ResultsSection` | A toolbar row (the course run count, the Columns menu, Download CSV), then the course table (Paragon `DataTable`, one column per entry of `registries/columns.js`) and its pager; or the loading, "no course data" and "no match" states. **The sample of a table column** (section 15) |
 
@@ -360,7 +360,7 @@ Rules:
 8. Run the bundle check (section 13), and look at the widget in a browser with the flag on and off.
 9. Update this README if you introduce a new pattern.
 
-### Adding a summary card (the Total Enrollment card is the sample)
+### Adding a summary card (the Current Enrollment card is the sample)
 
 How a card gets its data: Django puts the page data in the HTML (`initModelData.course`), Backbone's page model
 holds it, `platform/page-model-bridge.js` copies it into the Redux store, and `SummarySection` reads it. The
@@ -368,11 +368,11 @@ holds it, `platform/page-model-bridge.js` copies it into the Redux store, and `S
 later. The **label and tooltip** come from the page data's `summary_text`. The server's `summary` numbers are not
 read.
 
-To add a card, for example Current Enrollment:
+To add a card:
 
 1. Add an entry to `registries/metrics.js`: `id`, `textKey` (the key in `summary_text`) and `reduce(rows)`, which
    returns the number from the course rows. The rows are the normalized ones (`platform/course-rows.js`), which
-   copy `verified_enrollment` and `masters_enrollment` out of `enrollment_modes` and turn missing numbers into 0. A
+   copy `masters_enrollment` out of `enrollment_modes` and turn missing numbers into 0. A
    field that is not normalized there may be missing: add it to the normalization (with a case in
    `course-rows-spec.js`), so `reduce` stays a plain sum. The number must equal the server's
    `CourseSummariesPresenter.get_course_summary_metrics` for the same courses.
@@ -383,23 +383,22 @@ To add a card, for example Current Enrollment:
    the JavaScript specs load it as the page's text. **Do this in the same change as step 1:** a registry entry
    without its text makes the whole summary section show the error state.
 3. Add a case to `registries/spec/metrics-spec.js` that checks `reduce` against `expected_summary` in
-   `spec/fixtures/course-list-rows.json`. The fixture already holds the server's numbers for all five cards, and the
-   Python test `test_get_course_summary_metrics_matches_the_react_fixture` checks them against the server's code, so
+   `spec/fixtures/course-list-rows.json`. The fixture holds the server's numbers for the legacy page's five cards,
+   and the Python test `test_get_course_summary_metrics_matches_the_react_fixture` checks them against the server's code, so
    the card and the server can't drift apart. If the card needs a case the fixture rows don't have, add rows and the
    new expected numbers to the fixture.
 4. Look at the card in a browser, with the flag on, next to the legacy card (it is built to look the same).
 
 No new component is needed: `SummarySection` draws one `SummaryCard` for each registry entry.
 
-**Cards waiting for data.** A card whose number the API doesn't send yet (Total Engagements) is an entry with
-`pending: true` and `field`, the row field it reads, like a pending column. While no course row has the field, the
+**Cards waiting for data.** A card whose number the API may not send (Total Engagements and Total Paid Enrollment, which
+need its Snowflake data) is an entry with `pending: true` and `field`, the row field it reads, like a pending column. While no course row has the field, the
 card shows "--" ("Data not available yet" for screen readers); as soon as one row has it, the card shows the number,
 with no code change. Keep the field out of the numbers `course-rows.js` turns into 0. `SHOW_PENDING_COLUMNS` in
 `registries/columns.js` hides a pending card without data too, so set it to `false` before the release.
 
 **Layout.** The cards are a grid (`insights-summary-cards` in `insights-theme.css`): all of them in one row from 1200px,
-three in a row from 600px, one below. Six cards always make even rows. Five cards (Total Engagements hidden while it
-has no data and `SHOW_PENDING_COLUMNS` is off) are 3 + 2 between 600px and 1199px. Narrower than those widths, a card
+two in a row from 600px, one below, so four cards always make even rows. Narrower than those widths, a card
 can't fit its longest label word and a seven-digit number, so check them again if a card gets a longer label. Every
 card in a row is as tall as the tallest, with the number at the same height in each. The help tooltips look like
 Insights' legacy tooltip (black, see-through): `insights-summary-tooltip`.
@@ -445,9 +444,8 @@ section (the button goes away); another range or All Time also clears the error.
 `YYYY-MM-DD` dates with From not after To (`isRange` in `state/query-slice.js`; otherwise it is All Time, as the
 server answers, and there is no chip): a date field can report a year of five digits. A typed date is kept, and its
 rows fetched, only once its field is left or Enter is pressed: while a year is typed, the browser reports each digit
-as a whole date (0002, 0020, 0202, ...). With a range, Total Enrollment is the enrollments made in it, and the
-current, Verified and Master's counts are those of its last day; the columns whose data has no daily version yet are
-"--". Timeframe is shown with the filters, when the page data has `course_list_rows_url`.
+as a whole date (0002, 0020, 0202, ...). With a range, the current and Master's counts are those of its last
+day, and so is Total Paid Enrollment; the columns whose data has no daily version yet are "--". Timeframe is shown with the filters, when the page data has `course_list_rows_url`.
 
 **The look** follows the prototype, measured from it: the bar's controls are 34px high, 14px text, 8px apart; the
 menus are 260px to 340px wide. Every control is Paragon's: the dropdowns (`components/controls/FilterDropdown.jsx`,

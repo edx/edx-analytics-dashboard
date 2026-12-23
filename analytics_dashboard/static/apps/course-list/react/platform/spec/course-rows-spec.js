@@ -5,13 +5,20 @@ const fixture = require('course-list/react/spec/fixtures/course-list-rows.json')
 describe('course rows', () => {
   const [algebra, , chemistry, drawing] = fixture.rows;
 
-  it('copies the verified enrollment count out of enrollment_modes, as the legacy table does', () => {
-    expect(normalizeCourseRow(algebra).verified_enrollment).toBe(40);
+  it('adds the subscription and à la carte learners up into total_paid_enrollment', () => {
+    const paid = counts => normalizeCourseRow({ course_id: 'a', ...counts }).total_paid_enrollment;
+
+    expect(paid({ subscription_count: 3, alacarte_count: 2 })).toBe(5);
+    expect(paid({ subscription_count: 0, alacarte_count: 0 })).toBe(0);
   });
 
-  it('sets verified_enrollment to 0 when the course has no verified mode', () => {
-    expect(normalizeCourseRow({ course_id: 'a', enrollment_modes: {} }).verified_enrollment).toBe(0);
-    expect(normalizeCourseRow({ course_id: 'a' }).verified_enrollment).toBe(0);
+  it('leaves total_paid_enrollment out unless the row has both counts', () => {
+    [
+      {}, { subscription_count: null, alacarte_count: null }, { subscription_count: 3 },
+      { subscription_count: null, alacarte_count: 2 },
+    ].forEach((counts) => {
+      expect('total_paid_enrollment' in normalizeCourseRow({ course_id: 'a', ...counts })).toBe(false);
+    });
   });
 
   it('copies the Master\'s enrollment count out of enrollment_modes, as the server\'s summary does', () => {
@@ -51,12 +58,10 @@ describe('course rows', () => {
 
   it('turns missing numbers into 0 and missing text into an empty string', () => {
     const row = normalizeCourseRow({
-      course_id: 'a', count: null, cumulative_count: 'x', start_date: null,
+      course_id: 'a', count: null, passing_users: 'x', start_date: null,
     });
 
     expect(row.count).toBe(0);
-    expect(row.cumulative_count).toBe(0);
-    expect(row.count_change_7_days).toBe(0);
     expect(row.passing_users).toBe(0);
     expect(row.start_date).toBe('');
     expect(row.catalog_course_title).toBe('');

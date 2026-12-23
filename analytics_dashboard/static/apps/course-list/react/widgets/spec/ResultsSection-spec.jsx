@@ -82,6 +82,7 @@ describe('ResultsSection', () => {
       b2c_count: 1,
       subscription_count: 0,
       alacarte_count: 1,
+      total_paid_enrollment: 1,
     }));
     store.dispatch(coursesLoaded({ rows, programs: [] }));
   });
@@ -104,8 +105,8 @@ describe('ResultsSection', () => {
     render();
 
     expect(headers()).toEqual([
-      'Course Name', 'Start Date', 'End Date', 'Total Enrollment', 'Current Enrollment', 'Total Engagements',
-      'Engagement Rate', 'Change Last Week', 'Verified Enrollment', 'Passing Learners', 'Program', 'Sales Model',
+      'Course Name', 'Start Date', 'End Date', 'Current Enrollment', 'Total Engagements', 'Engagement Rate',
+      'Total Paid Enrollment', 'Passing Learners', 'Program', 'Sales Model',
       'Funding Model', 'B2B Enrollment', 'B2C Enrollment', 'Subscription Enrollment', 'À la Carte Enrollment',
     ]);
   });
@@ -155,8 +156,8 @@ describe('ResultsSection', () => {
   });
 
   describe('the Download CSV link', () => {
-    const DEFAULT_COLUMNS = 'start_date,end_date,cumulative_count,count,total_engagements,engagement_rate,'
-      + 'count_change_7_days,verified_enrollment,passing_users,program,sales_model,funding_model,b2b_count,b2c_count,'
+    const DEFAULT_COLUMNS = 'start_date,end_date,count,total_engagements,engagement_rate,'
+      + 'total_paid_enrollment,passing_users,program,sales_model,funding_model,b2b_count,b2c_count,'
       + 'subscription_count,alacarte_count';
 
     it('asks for the filtered file, with the columns shown', () => {
@@ -314,7 +315,7 @@ describe('ResultsSection', () => {
       open();
 
       expect(toggle().textContent.trim()).toBe('Columns');
-      expect(boxes().length).toBe(16);
+      expect(boxes().length).toBe(14);
       expect(box('Course Name')).toBeUndefined();
       expect(box('Engagement Rate').checked).toBe(true);
       expect(box('Total Engagements').checked).toBe(true);

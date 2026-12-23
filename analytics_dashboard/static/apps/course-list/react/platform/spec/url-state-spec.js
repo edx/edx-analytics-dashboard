@@ -56,6 +56,10 @@ describe('the course list in the address of the page', () => {
       expect(parse('#?sortKey=passing_users').query.sort).toBeDefined();
       expect(parse('#?sortKey=passing_users', { passingUsersEnabled: false }).query.sort).toBeUndefined();
       expect(parse('#?sortKey=total_engagements').query.sort).toBeUndefined();
+      // Columns that were removed: old links to them open with the default sort.
+      ['cumulative_count', 'count_change_7_days', 'verified_enrollment'].forEach((id) => {
+        expect(parse(`#?sortKey=${id}&order=desc`).query.sort).toBeUndefined();
+      });
       expect(parse('#?sortKey=count&cols=start_date').query.sort).toBeUndefined();
       expect(parse('#?sortKey=start_date&cols=start_date').query.sort).toEqual({ key: 'start_date', dir: 'asc' });
     });

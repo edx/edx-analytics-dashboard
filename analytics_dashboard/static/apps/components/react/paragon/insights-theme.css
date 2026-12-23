@@ -658,12 +658,10 @@ body {
 }
 
 /*
- * The summary cards: a grid of all the cards in one row from 1200px, three in a row from 600px and one below. Those
- * are the widths from which every card still fits its longest label word and a seven-digit number (measured in a
- * browser): narrower, six or three columns would overflow. With six cards the rows are always even (6, 3 + 3 or one
- * by one). With five (the pending Total Engagements card hidden by SHOW_PENDING_COLUMNS while it has no data), the
- * cards are 3 + 2 from 600px to 1199px. 16px between cards and none at the row's edges, like the prototype; every
- * card in a row is as tall as the tallest.
+ * The summary cards: a grid of all the cards in one row from 1200px, two in a row from 600px and one below. With four
+ * cards the rows are always even (4, 2 + 2 or one by one); with a pending card hidden by SHOW_PENDING_COLUMNS while it
+ * has no data, the last row can have one card from 600px to 1199px. 16px between cards and none at the row's edges, like
+ * the prototype; every card in a row is as tall as the tallest.
  */
 .insights-summary-cards {
   display: grid;
@@ -674,14 +672,14 @@ body {
 
 @media (min-width: 600px) {
   .insights-summary-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1200px) {
   .insights-summary-cards {
-    /* SummarySection sets the count, so five cards (a pending card hidden) also fill the row. */
-    grid-template-columns: repeat(var(--insights-summary-count, 6), minmax(0, 1fr));
+    /* SummarySection sets the count, so the row is also filled when a pending card is hidden. */
+    grid-template-columns: repeat(var(--insights-summary-count, 4), minmax(0, 1fr));
   }
 }
 
@@ -692,7 +690,7 @@ body {
 /*
  * The summary card looks like the legacy .summary-point card (_base.scss): 1px #D4D2CF border, 3px corners, drawn at
  * 95% size and growing to full size on hover, with the number turning blue; an 18px label and a number in weight 500
- * (30px, smaller with six cards in a row, as in the prototype), at the same height in every card of a row; the help
+ * (30px, smaller on narrower screens, as in the prototype), at the same height in every card of a row; the help
  * icon, like the legacy .ico-tooltip, light grey and 18px, blue on hover. Paragon's icon button takes its colours from
  * the --btn-icon-* custom properties.
  */
@@ -728,7 +726,7 @@ body {
   color: #0075B4; /* $brand-primary */
 }
 
-/* Six cards in a row (see .insights-summary-cards): the prototype's size, which follows the screen width. */
+/* All the cards in a row (see .insights-summary-cards): the prototype's size, which follows the screen width. */
 @media (min-width: 1200px) {
   .insights-summary-card .insights-summary-number {
     font-size: clamp(18px, 2.3vw, 30px);

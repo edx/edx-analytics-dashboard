@@ -133,18 +133,15 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
             # Not read by the React page, which computes the summary cards from the course rows so they can follow
             # the filters. Kept so the page data stays as it was until all the cards are built.
             data['summary'] = summary
-            # The cards in the order of registries/metrics.js. The labels of the five cards the legacy page also has
+            # The cards in the order of registries/metrics.js. The labels of the two cards the legacy page also has
             # use the same message IDs as courses/index.html, so both versions show the same translations; Total
-            # Engagements is new. The tooltips are new text (the prototype's), because the React cards count only the
-            # courses that match the search and the filters: they show in English until they are translated.
+            # Engagements and Total Paid Enrollment are new. The tooltips are new text, because the React
+            # cards count only the courses that match the search and the filters: they show in English until they are
+            # translated.
             data['summary_text'] = {
-                'total_enrollment': {
-                    'label': _('Total Enrollment'),
-                    # Translators: The help text of a summary card. The filters are those of the course list below it.
-                    'tooltip': _('Total enrollments in the courses matching your filters.'),
-                },
                 'current_enrollment': {
                     'label': _('Current Enrollment'),
+                    # Translators: The help text of a summary card. The filters are those of the course list below it.
                     'tooltip': _('Current enrollments in the courses matching your filters.'),
                 },
                 # Only on the React page. The API sends the number only from Snowflake; without it the card shows "--".
@@ -155,13 +152,13 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
                     # Translators: The help text of a summary card. The filters are those of the course list below it.
                     'tooltip': _('Learners who completed any course content in the courses matching your filters.'),
                 },
-                'enrollment_change_7_days': {
-                    'label': _('Change in Last Week'),
-                    'tooltip': _('Change in enrollment last week in the courses matching your filters.'),
-                },
-                'verified_enrollment': {
-                    'label': _('Verified Enrollment'),
-                    'tooltip': _('Verified enrollments in the courses matching your filters.'),
+                # Only on the React page, and only from Snowflake, like Total Engagements.
+                'total_paid_enrollment': {
+                    # Translators: This is a label to identify the number of learners with a subscription or a single
+                    # course purchase in all of the instructor's courses.
+                    'label': _('Total Paid Enrollment'),
+                    # Translators: The help text of a summary card. The filters are those of the course list below it.
+                    'tooltip': _('Subscription plus à la carte enrollments in the courses matching your filters.'),
                 },
                 'masters_enrollment': {
                     'label': _("Master's Enrollment"),
@@ -217,12 +214,10 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
         ('catalog_course_title', ['catalog_course_title', 'course_id']),
         ('start_date', ['start_date']),
         ('end_date', ['end_date']),
-        ('cumulative_count', ['cumulative_count']),
         ('count', ['count']),
         ('total_engagements', ['total_engagements']),
         ('engagement_rate', ['engagement_rate']),
-        ('count_change_7_days', ['count_change_7_days']),
-        ('verified_enrollment', ['enrollment_modes.verified.count']),
+        ('total_paid_enrollment', ['total_paid_enrollment']),
         ('passing_users', ['passing_users']),
         ('program', ['program_titles', 'program_ids']),
         ('sales_model', ['sales_model']),
@@ -292,6 +287,11 @@ class CourseIndexCSV(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, Datet
             summaries = presenter.filter_by_query(summaries, search, filters, programs_by_course)
             if columns is not None:
                 header = self.get_header(columns)
+            # The page computes this column too, so the API doesn't send it.
+            summaries = [
+                {**summary, 'total_paid_enrollment': presenter.total_paid_enrollment(summary)}
+                for summary in summaries
+            ]
 
         # Exclude specified fields from each summary entry
         summaries = [remove_keys(summary, self.exclude_fields) for summary in summaries]

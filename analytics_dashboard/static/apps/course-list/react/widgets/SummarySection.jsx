@@ -22,8 +22,8 @@ export default function SummarySection({ onTooltipShown }) {
     throw new Error('Course data is not valid.');
   }
 
-  // A grid (insights-theme.css): all the cards in one row on a wide screen, three on a medium one, one on a phone, all
-  // as tall as the tallest. The count lets the wide row hold five cards when a pending card is hidden.
+  // A grid (insights-theme.css): all the cards in one row on a wide screen, two on a medium one, one on a phone, all
+  // as tall as the tallest. The count lets the wide row be filled when a pending card is hidden.
   return (
     <div className="insights-summary-cards" style={{ '--insights-summary-count': metrics.length }}>
       {metrics.map(({ id, textKey, value }) => {

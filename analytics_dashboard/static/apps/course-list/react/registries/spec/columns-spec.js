@@ -27,18 +27,18 @@ describe('columns registry', () => {
     expect(columns.filter(entry => entry.alwaysVisible).length).toBe(1);
   });
 
-  it('has the columns of the prototype, in its order', () => {
+  it('has the columns in the order of the table', () => {
     expect(columns.map(entry => entry.label)).toEqual([
-      'Course Name', 'Start Date', 'End Date', 'Total Enrollment', 'Current Enrollment', 'Total Engagements',
-      'Engagement Rate', 'Change Last Week', 'Verified Enrollment', 'Passing Learners', 'Program', 'Sales Model',
+      'Course Name', 'Start Date', 'End Date', 'Current Enrollment', 'Total Engagements', 'Engagement Rate',
+      'Total Paid Enrollment', 'Passing Learners', 'Program', 'Sales Model',
       'Funding Model', 'B2B Enrollment', 'B2C Enrollment', 'Subscription Enrollment', 'À la Carte Enrollment',
     ]);
   });
 
   it('marks the columns that wait for data as pending, and starts every column visible', () => {
     expect(columns.filter(entry => entry.pending).map(entry => entry.id)).toEqual([
-      'total_engagements', 'engagement_rate', 'sales_model', 'funding_model', 'b2b_count', 'b2c_count',
-      'subscription_count', 'alacarte_count',
+      'total_engagements', 'engagement_rate', 'total_paid_enrollment', 'sales_model', 'funding_model', 'b2b_count',
+      'b2c_count', 'subscription_count', 'alacarte_count',
     ]);
     expect(columns.filter(entry => entry.defaultVisible === false).map(entry => entry.id))
       .toEqual([]);

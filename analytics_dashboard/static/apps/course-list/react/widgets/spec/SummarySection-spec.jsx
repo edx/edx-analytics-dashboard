@@ -13,7 +13,6 @@ import createCourseListStore from 'course-list/react/state/store';
 import { summaryTextLoaded } from 'course-list/react/state/summary-slice';
 import SummarySection from 'course-list/react/widgets/SummarySection';
 
-const card = require('course-list/react/spec/fixtures/total-enrollment-card.json');
 // The text of every card, as the server sends it.
 const text = require('course-list/react/spec/fixtures/summary-text.json');
 
@@ -62,15 +61,19 @@ describe('SummarySection', () => {
 
   it('has a card for each metric of the registry, in order, with the label from the page data', () => {
     dispatch(summaryTextLoaded(text));
-    dispatch(coursesLoaded({ rows: normalizeCourseRows([{ course_id: 'a', total_engagements: 10 }]), programs: [] }));
+    dispatch(coursesLoaded({
+      rows: normalizeCourseRows([{
+        course_id: 'a', total_engagements: 10, subscription_count: 3, alacarte_count: 2,
+      }]),
+      programs: [],
+    }));
     render(<SummarySection />);
 
     const labels = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h4'), node => node.textContent);
     expect(labels).toEqual([
-      'Total Enrollment', 'Current Enrollment', 'Total Engagements', 'Change in Last Week', 'Verified Enrollment',
-      "Master's Enrollment",
+      'Current Enrollment', 'Total Engagements', 'Total Paid Enrollment', "Master's Enrollment",
     ]);
-    expect(element.querySelectorAll('.insights-summary-cards > .insights-summary-col > .pgn__card').length).toBe(6);
+    expect(element.querySelectorAll('.insights-summary-cards > .insights-summary-col > .pgn__card').length).toBe(4);
   });
 
   it('shows every card\'s number from the course rows, and no Total Engagements card while the API has no data', () => {
@@ -80,13 +83,13 @@ describe('SummarySection', () => {
       rows: normalizeCourseRows([
         {
           course_id: 'a',
-          cumulative_count: 1200,
           count: 900,
-          count_change_7_days: -3,
-          enrollment_modes: { verified: { count: 40 }, masters: { count: 5 } },
+          subscription_count: 30,
+          alacarte_count: 10,
+          enrollment_modes: { masters: { count: 5 } },
         },
         {
-          course_id: 'b', cumulative_count: 300, count: 100, count_change_7_days: 8,
+          course_id: 'b', count: 100, subscription_count: 0, alacarte_count: 2,
         },
       ]),
       programs: [],
@@ -94,9 +97,23 @@ describe('SummarySection', () => {
     render(<SummarySection />);
 
     const numbers = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h2'), node => node.textContent);
-    expect(numbers).toEqual(['1,500', '1,000', '5', '40', '5']);
+    expect(numbers).toEqual(['1,000', '42', '5']);
     const labels = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h4'), node => node.textContent);
     expect(labels).not.toContain('Total Engagements');
+  });
+
+  it('leaves the Total Paid Enrollment card out while no course row has both counts', () => {
+    dispatch(summaryTextLoaded(text));
+    dispatch(coursesLoaded({
+      rows: normalizeCourseRows([{
+        course_id: 'a', count: 7, subscription_count: null, alacarte_count: null,
+      }]),
+      programs: [],
+    }));
+    render(<SummarySection />);
+
+    const labels = Array.prototype.map.call(element.querySelectorAll('.pgn__card .h4'), node => node.textContent);
+    expect(labels).toEqual(['Current Enrollment', "Master's Enrollment"]);
   });
 
   it('shows the Total Engagements number once a course row has it', () => {
@@ -104,13 +121,13 @@ describe('SummarySection', () => {
     dispatch(coursesLoaded({ rows: normalizeCourseRows([{ course_id: 'a', total_engagements: 2500 }]), programs: [] }));
     render(<SummarySection />);
 
-    expect(element.querySelectorAll('.pgn__card .h2')[2].textContent).toBe('2,500');
+    expect(element.querySelectorAll('.pgn__card .h2')[1].textContent).toBe('2,500');
   });
 
   it('shows the total of the course rows', () => {
     dispatch(summaryTextLoaded(text));
     dispatch(coursesLoaded({
-      rows: [{ course_id: 'a', cumulative_count: 1200 }, { course_id: 'b', cumulative_count: 300 }],
+      rows: [{ course_id: 'a', count: 1200 }, { course_id: 'b', count: 300 }],
       programs: [],
     }));
     render(<SummarySection />);
@@ -129,7 +146,7 @@ describe('SummarySection', () => {
 
   it('shows a spinner in every card, not the numbers of before, while other rows load', () => {
     dispatch(summaryTextLoaded(text));
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 1200 }], programs: [] }));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 1200 }], programs: [] }));
     render(<SummarySection />);
     expect(element.querySelector('.h2').textContent).toBe('1,200');
 
@@ -141,13 +158,13 @@ describe('SummarySection', () => {
     });
     expect(element.textContent).not.toContain('1,200');
 
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 30 }], programs: [] }));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 30 }], programs: [] }));
     expect(element.querySelector('.h2').textContent).toBe('30');
   });
 
   it('does not keep the numbers of before when other rows have no course data', () => {
     dispatch(summaryTextLoaded(text));
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 1200 }], programs: [] }));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 1200 }], programs: [] }));
     render(<SummarySection />);
 
     dispatch(coursesLoading());
@@ -158,10 +175,10 @@ describe('SummarySection', () => {
 
   it('updates the number when the rows change', () => {
     dispatch(summaryTextLoaded(text));
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 10 }], programs: [] }));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 10 }], programs: [] }));
     render(<SummarySection />);
 
-    dispatch(coursesLoaded({ rows: [{ course_id: 'a', cumulative_count: 25 }], programs: [] }));
+    dispatch(coursesLoaded({ rows: [{ course_id: 'a', count: 25 }], programs: [] }));
 
     expect(element.querySelector('.h2').textContent).toBe('25');
   });
@@ -177,8 +194,8 @@ describe('SummarySection', () => {
     });
 
     expect(tooltips().length).toBe(1);
-    expect(tooltips()[0].textContent).toBe(text.total_enrollment.tooltip);
-    expect(onTooltipShown).toHaveBeenCalledWith(card.label);
+    expect(tooltips()[0].textContent).toBe(text.current_enrollment.tooltip);
+    expect(onTooltipShown).toHaveBeenCalledWith(text.current_enrollment.label);
   });
 
   it('throws when the course data is malformed, instead of showing a number', () => {
@@ -202,7 +219,7 @@ describe('SummarySection', () => {
   });
 
   it('throws when the text of a card has no label or no tooltip', () => {
-    dispatch(summaryTextLoaded({ total_enrollment: { label: 'Total Enrollment' } }));
+    dispatch(summaryTextLoaded({ current_enrollment: { label: 'Current Enrollment' } }));
 
     render(<SectionBoundary name="summary" fallback={Fallback}><SummarySection /></SectionBoundary>);
 
