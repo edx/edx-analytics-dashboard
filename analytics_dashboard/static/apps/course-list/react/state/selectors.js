@@ -10,6 +10,19 @@ import {
 export const PAGE_SIZE = 100;
 
 /**
+ * The columns the table shows out of the available ones: Course Name, and those ticked in the Columns menu or the
+ * address (`ticked`, a list of ids). Without a choice (null), or when none of the ticked columns is available (for
+ * example their data isn't sent), the ones the registry shows by default. An empty list means that none is ticked.
+ */
+export function pickVisibleColumns(available, ticked) {
+  const isTicked = column => ticked.indexOf(column.id) !== -1;
+  const useTicked = Boolean(ticked) && (!ticked.length || available.some(isTicked));
+  return available.filter(column => column.alwaysVisible || (
+    useTicked ? isTicked(column) : column.defaultVisible !== false
+  ));
+}
+
+/**
  * Builds the selectors that turn the stored course rows and the user's query into what the page shows. The
  * registries, and showPending (whether pending columns and cards without data are shown; the page passes
  * SHOW_PENDING_COLUMNS), are parameters so specs can pass their own.
@@ -152,13 +165,10 @@ export function createSelectors({
       .filter(column => column.hasData || showPending),
   );
 
-  // The columns the table shows: Course Name, and the available columns ticked in the Columns menu (until the user
-  // changes them, the ones the registry shows by default).
+  // The columns the table shows (see pickVisibleColumns).
   const selectVisibleColumns = createSelector(
     [selectAvailableColumns, state => state.view.visibleColumns],
-    (available, visible) => available.filter(column => column.alwaysVisible || (
-      visible ? visible.indexOf(column.id) !== -1 : column.defaultVisible !== false
-    )),
+    pickVisibleColumns,
   );
 
   return {

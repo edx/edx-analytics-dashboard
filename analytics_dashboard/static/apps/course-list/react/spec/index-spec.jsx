@@ -294,6 +294,33 @@ describe('startReactPage', () => {
       expect(csvLink()).toContain('sales=b2b');
       expect(csvLink()).toContain('funding=alacarte');
     });
+
+    describe('an old link to columns that were removed or replaced', () => {
+      const OLD_LINK = '#?cols=cumulative_count,verified_enrollment&sortKey=count&order=desc';
+
+      it('shows the default columns, in the table and the file, when the API sends no paid counts', () => {
+        startAt(OLD_LINK, fixture.rows);
+
+        expect(headers().length).toBeGreaterThan(1);
+        expect(headers().join('|')).toMatch(/Start Date.*Current Enrollment/);
+        expect(headers().join('|')).not.toContain('Total Paid Enrollment');
+        expect(root.querySelector('thead th[aria-sort="descending"]').textContent).toContain('Current Enrollment');
+        expect(decodeURIComponent(csvLink())).toMatch(/cols=start_date,.*count/);
+      });
+
+      it('shows Total Paid Enrollment when the API sends the counts', () => {
+        startAt(OLD_LINK, rowsWithCounts());
+
+        expect(headers().length).toBe(2);
+        expect(headers()[1]).toContain('Total Paid Enrollment');
+      });
+
+      it('still shows only Course Name when no column is ticked', () => {
+        startAt('#?cols=', fixture.rows);
+
+        expect(headers().length).toBe(1);
+      });
+    });
   });
 
   it('shows the view in the address of the page, and keeps the address up to date', () => {
