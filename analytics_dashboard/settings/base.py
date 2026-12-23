@@ -447,6 +447,9 @@ ANALYTICS_API_DEFAULT_TIMEOUT = 10
 # which can take longer than other Analytics API calls. None keeps ANALYTICS_API_DEFAULT_TIMEOUT.
 COURSE_SUMMARIES_API_TIMEOUT = None
 LMS_DEFAULT_TIMEOUT = (3.05, 5)
+# Used by python-social-auth for its requests to the LMS, such as the OAuth2 access token request at login.
+# social-auth-core 4.9+ falls back to 5 seconds when this is not set.
+SOCIAL_AUTH_REQUESTS_TIMEOUT = 10
 ########## END EXTERNAL SERVICE TIMEOUTS
 
 _ = lambda s: s  # pylint: disable=unnecessary-lambda-assignment
