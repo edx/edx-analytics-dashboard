@@ -43,7 +43,7 @@
 | analytics\_dashboard/courses/tests/utils.py                                |      273 |        4 |       46 |        1 |     98% |448-449, 847-848 |
 | analytics\_dashboard/courses/urls.py                                       |       23 |        0 |        0 |        0 |    100% |           |
 | analytics\_dashboard/courses/utils.py                                      |       42 |        0 |        6 |        0 |    100% |           |
-| analytics\_dashboard/courses/views/\_\_init\_\_.py                         |      394 |       42 |       92 |       17 |     86% |58, 60-\>64, 65, 97-98, 163-\>174, 170-172, 178-217, 251, 266, 323-326, 481-\>485, 592, 624-\>636, 695, 708-\>764, 730, 779-\>811, 804, 815-\>826, 826-\>834, 857 |
+| analytics\_dashboard/courses/views/\_\_init\_\_.py                         |      394 |       42 |       92 |       17 |     86% |58, 60-\>64, 65, 97-98, 163-\>174, 170-172, 178-217, 251, 266, 323-326, 480-\>484, 591, 623-\>635, 694, 707-\>763, 729, 778-\>810, 803, 814-\>825, 825-\>833, 856 |
 | analytics\_dashboard/courses/views/course\_summaries.py                    |       87 |        0 |       14 |        0 |    100% |           |
 | analytics\_dashboard/courses/views/csv.py                                  |       73 |        4 |        0 |        0 |     95% |109-110, 117-118 |
 | analytics\_dashboard/courses/views/engagement.py                           |      101 |        0 |        2 |        0 |    100% |           |
@@ -58,7 +58,7 @@
 | analytics\_dashboard/help/utils.py                                         |       12 |        0 |        0 |        0 |    100% |           |
 | analytics\_dashboard/help/views.py                                         |        7 |        0 |        0 |        0 |    100% |           |
 | analytics\_dashboard/settings/\_\_init\_\_.py                              |        0 |        0 |        0 |        0 |    100% |           |
-| analytics\_dashboard/settings/base.py                                      |      132 |        0 |        0 |        0 |    100% |           |
+| analytics\_dashboard/settings/base.py                                      |      133 |        0 |        0 |        0 |    100% |           |
 | analytics\_dashboard/settings/dev.py                                       |       24 |       24 |        2 |        0 |      0% |      3-93 |
 | analytics\_dashboard/settings/devstack.py                                  |       21 |       21 |        2 |        0 |      0% |      3-45 |
 | analytics\_dashboard/settings/local.py                                     |       21 |       21 |        0 |        0 |      0% |      3-51 |
@@ -72,7 +72,7 @@
 | common/tests/\_\_init\_\_.py                                               |        0 |        0 |        0 |        0 |    100% |           |
 | common/tests/course\_fixtures.py                                           |       68 |        1 |        4 |        0 |     99% |        20 |
 | common/tests/factories.py                                                  |       73 |        0 |        6 |        0 |    100% |           |
-| **TOTAL**                                                                  | **3895** |  **258** |  **778** |   **83** | **92%** |           |
+| **TOTAL**                                                                  | **3896** |  **258** |  **778** |   **83** | **92%** |           |
 
 
 ## Setup coverage badge
