@@ -40,7 +40,7 @@ export default [
   {
     id: 'count',
     label: 'Current Enrollment',
-    tooltip: 'Learners currently enrolled in the course.',
+    tooltip: 'Learners currently enrolled in the course. With a timeframe selected, this is the count on its last day.',
     cell: 'number',
   },
   // From the API's Snowflake course summaries (warehouse total_engaged_learners); the same metric as the Total
@@ -64,7 +64,7 @@ export default [
   {
     id: 'total_paid_enrollment',
     label: 'Total Paid Enrollment',
-    tooltip: 'Subscription Enrollment plus À la Carte Enrollment.',
+    tooltip: 'Subscription Enrollment plus À la Carte Enrollment. With a timeframe selected, this is the count on its last day.',
     cell: 'number',
     pending: true,
   },

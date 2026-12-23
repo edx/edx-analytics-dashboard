@@ -1,7 +1,7 @@
 {
   "current_enrollment": {
     "label": "Current Enrollment",
-    "tooltip": "Current enrollments in the courses matching your filters."
+    "tooltip": "Current enrollments in the courses matching your filters. With a timeframe selected, this is the count on its last day."
   },
   "total_engagements": {
     "label": "Total Engagements",
@@ -9,10 +9,10 @@
   },
   "total_paid_enrollment": {
     "label": "Total Paid Enrollment",
-    "tooltip": "Subscription plus à la carte enrollments in the courses matching your filters."
+    "tooltip": "Subscription plus à la carte enrollments in the courses matching your filters. With a timeframe selected, this is the count on its last day."
   },
   "masters_enrollment": {
     "label": "Master's Enrollment",
-    "tooltip": "Master's enrollments in the courses matching your filters."
+    "tooltip": "Master's enrollments in the courses matching your filters. With a timeframe selected, this is the count on its last day."
   }
 }

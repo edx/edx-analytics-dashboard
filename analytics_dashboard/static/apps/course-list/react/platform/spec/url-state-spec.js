@@ -72,6 +72,19 @@ describe('the course list in the address of the page', () => {
       expect(parse('#?cols=').visibleColumns).toEqual([]);
     });
 
+    it('reads the old Verified Enrollment column as Total Paid Enrollment, which replaced it', () => {
+      expect(parse('#?cols=count,verified_enrollment').visibleColumns).toEqual(['count', 'total_paid_enrollment']);
+      expect(parse('#?cols=cumulative_count,verified_enrollment').visibleColumns).toEqual(['total_paid_enrollment']);
+      expect(parse('#?cols=verified_enrollment,total_paid_enrollment').visibleColumns)
+        .toEqual(['total_paid_enrollment']);
+    });
+
+    it('shows the default columns when none of the ticked columns exists any more', () => {
+      expect(parse('#?cols=cumulative_count,count_change_7_days').visibleColumns).toBeNull();
+      // The sort is then checked against the default columns.
+      expect(parse('#?cols=cumulative_count&sortKey=count').query.sort).toEqual({ key: 'count', dir: 'asc' });
+    });
+
     it('limits the length of the search text, cutting by whole characters, never in the middle of an emoji', () => {
       expect(parse(`#?text_search=${'a'.repeat(500)}`).query.search.length).toBe(200);
 

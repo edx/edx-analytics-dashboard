@@ -142,7 +142,10 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
                 'current_enrollment': {
                     'label': _('Current Enrollment'),
                     # Translators: The help text of a summary card. The filters are those of the course list below it.
-                    'tooltip': _('Current enrollments in the courses matching your filters.'),
+                    'tooltip': _(
+                        'Current enrollments in the courses matching your filters. '
+                        'With a timeframe selected, this is the count on its last day.'
+                    ),
                 },
                 # Only on the React page. The API sends the number only from Snowflake; without it the card shows "--".
                 'total_engagements': {
@@ -158,11 +161,17 @@ class CourseIndex(AnalyticsV1Mixin, CourseAPIMixin, LoginRequiredMixin, TrackedV
                     # course purchase in all of the instructor's courses.
                     'label': _('Total Paid Enrollment'),
                     # Translators: The help text of a summary card. The filters are those of the course list below it.
-                    'tooltip': _('Subscription plus à la carte enrollments in the courses matching your filters.'),
+                    'tooltip': _(
+                        'Subscription plus à la carte enrollments in the courses matching your filters. '
+                        'With a timeframe selected, this is the count on its last day.'
+                    ),
                 },
                 'masters_enrollment': {
                     'label': _("Master's Enrollment"),
-                    'tooltip': _("Master's enrollments in the courses matching your filters."),
+                    'tooltip': _(
+                        "Master's enrollments in the courses matching your filters. "
+                        'With a timeframe selected, this is the count on its last day.'
+                    ),
                 },
             }
 
