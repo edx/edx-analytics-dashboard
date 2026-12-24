@@ -285,12 +285,13 @@ typing-extensions==4.15.0
     #   -r requirements/base.txt
     #   django-countries
     #   edx-opaque-keys
-urllib3==1.26.20
+urllib3==2.8.1
     # via
-    #   -c requirements/constraints.txt
     #   -r requirements/base.txt
     #   requests
 
 # The following packages are considered to be unsafe in a requirements file:
 setuptools==81.0.0
-    # via -r requirements/production.in
+    # via
+    #   -r requirements/production.in
+    #   edx-analytics-data-api-client
