@@ -59,6 +59,9 @@ module.exports = {
       moment: path.resolve('./node_modules/moment'),
       jquery: path.resolve('./node_modules/jquery'),
       backbone: path.resolve('./node_modules/backbone'),
+      // underscore 1.13+ declares an ES module entry that webpack 3 picks up and noParse leaves untransformed,
+      // so point it at the UMD build (its package.json main).
+      underscore$: path.resolve('./node_modules/underscore/underscore-umd.js'),
     },
   },
 
