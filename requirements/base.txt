@@ -220,10 +220,8 @@ typing-extensions==4.15.0
     # via
     #   django-countries
     #   edx-opaque-keys
-urllib3==1.26.20
-    # via
-    #   -c requirements/constraints.txt
-    #   requests
+urllib3==2.8.1
+    # via requests
 
 # The following packages are considered to be unsafe in a requirements file:
 # setuptools

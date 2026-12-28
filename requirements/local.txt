@@ -436,9 +436,8 @@ typing-extensions==4.15.0
     #   -r requirements/test.txt
     #   django-countries
     #   edx-opaque-keys
-urllib3==1.26.20
+urllib3==2.8.1
     # via
-    #   -c requirements/constraints.txt
     #   -r requirements/test.txt
     #   requests
 virtualenv==21.19.0
